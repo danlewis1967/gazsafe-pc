@@ -171,6 +171,7 @@ async function reconnectFolder(){
 /* ---------- PDF actions ---------- */
 async function pdfBytes(cert){await saveCertNow();return buildCertPdf(cert);}
 async function savePdf(cert){
+  if(isMobile())return viewPdf(cert); /* a phone saves through its Share button */
   try{
     const out=await pdfBytes(cert);
     if(folder.dir&&!folder.ok)folder.ok=(await folder.dir.requestPermission({mode:'readwrite'}))==='granted';
@@ -178,7 +179,34 @@ async function savePdf(cert){
     else{download(new Blob([out],{type:'application/pdf'}),pdfName(cert));toast('PDF saved to your Downloads folder');}
   }catch(e){console.error(e);toast('Could not make the PDF: '+e.message,true);}
 }
+/* On a phone the share button gives Save to Files, Print, email and WhatsApp. */
+function sharePdfSheet(bytes,title,picture){
+  const name=/\.pdf$/i.test(title)?title:title+'.pdf';
+  sheet(title,(sh,close)=>{
+    if(picture)sh.append(el('div',{class:'bigpages'},picture));
+    let ready=bytes;
+    const ink=el('input',{type:'checkbox'});ink.checked=saveInk();
+    const make=async()=>{try{ready=await setShadePrinting(bytes);}catch(e){console.warn('shading',e);ready=bytes;}};
+    ink.onchange=()=>{ls.set('saveInk',ink.checked?'1':'0');make();};
+    make();
+    const share=async()=>{
+      const blob=new Blob([ready],{type:'application/pdf'});
+      try{const file=new File([blob],name,{type:'application/pdf'});
+        if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return;}
+      }catch(e){if(e.name==='AbortError')return;console.warn('share',e);}
+      download(blob,name);toast('PDF downloaded');
+    };
+    sh.append(el('label',{class:'ink'},ink,' Print without shading (saves ink)'),
+      el('div',{class:'bar end'},btn('Close','',close),btn('Share, save or print','primary',share,'print')));
+  },true);
+}
+/* a picture of the filled form, for any certificate */
+function certPicture(cert,meta){
+  const keepLive=live,keepView=view;live={cert,meta};view={els:new Map()};
+  try{return buildPages(meta,false);}finally{live=keepLive;view=keepView;}
+}
 function showPdf(bytes,title,printNow){
+  if(isMobile())return sharePdfSheet(bytes,title);
   let url='';const make=b=>{if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(new Blob([b],{type:'application/pdf'}));return url;};
   sheet(title,(sh,close)=>{
     const fr=el('iframe',{title});sh.append(fr);
@@ -192,4 +220,4 @@ function showPdf(bytes,title,printNow){
     show();
   },true);
 }
-async function viewPdf(cert,printNow){try{showPdf(await pdfBytes(cert),pdfName(cert),printNow);}catch(e){console.error(e);toast('Could not make the PDF: '+e.message,true);}}
+async function viewPdf(cert,printNow){try{const b=await pdfBytes(cert);if(isMobile()){const meta=(await getMeta())[cert.form_file];sharePdfSheet(b,pdfName(cert),meta?certPicture(cert,meta):null);}else showPdf(b,pdfName(cert),printNow);}catch(e){console.error(e);toast('Could not make the PDF: '+e.message,true);}}

@@ -1,6 +1,9 @@
 "use strict";
 /* GazSafe PC - core helpers and storage. All data stays in this browser and the folder you choose. */
 const $=(s,r=document)=>r.querySelector(s);
+/* Macs use the Command key where Windows uses Ctrl */
+const IS_MAC=/Mac|iPhone|iPad/.test(navigator.platform||'');
+const MOD=IS_MAC?'⌘':'Ctrl';
 function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(attrs[k]==null)continue;if(k==='class')e.className=attrs[k];else if(k==='text')e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}for(const c of kids){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c));}return e;}
 
 /* line icons (our own constants, never user text) */

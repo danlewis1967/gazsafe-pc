@@ -181,13 +181,17 @@ function grid(meta,sec,box,added){
   const keyed=r=>{const seen={},m=new Map();r.items.filter(x=>x.k!=='h').forEach(x=>{const l=x.label||'';seen[l]=(seen[l]||0)+1;m.set(l+'#'+seen[l],x);});return m;};
   const maps=rows.map(keyed),longest=maps.reduce((a,b)=>b.size>a.size?b:a);
   const redraw=()=>grid(meta,sec,box,added);
+  const mob=isMobile();
+  if(mob&&!used.includes(box.current))box.current=used[0];
+  const shown=mob?[box.current]:used;
+  if(mob&&used.length>1)box.append(chipsRow(used.map(i=>[i,rows[i].title]),box.current,i=>{box.current=i;redraw();}));
   const t=el('table',{class:'appgrid'}),head=el('tr',{},el('th',{}));
-  used.forEach(i=>{
+  shown.forEach(i=>{
     const tools=el('div',{class:'coltools'});
     const mini=(text,fn)=>{const b=el('button',{type:'button',class:'btn small',text});b.onclick=fn;tools.append(b);};
     const passes=rows[i].items.filter(x=>x.k==='pick'&&x.opts.some(o=>o[0]==='Pass'));
     if(passes.length)mini('All pass',()=>passes.forEach(x=>setVal(x.n,'Pass')));
-    if(i>0&&used.includes(i-1))mini('Copy left',()=>{const from=maps[i-1];maps[i].forEach((x,k)=>{const s=from.get(k);if(!s)return;
+    if(i>0&&used.includes(i-1))mini(mob?'Copy previous':'Copy left',()=>{const from=maps[i-1];maps[i].forEach((x,k)=>{const s=from.get(k);if(!s)return;
       if(x.k==='choice')x.opts.forEach((o,j)=>setVal(o.n,s.opts[j]?cert.vals[s.opts[j].n]:''));
       else if(x.k==='trio')x.names.forEach((n,j)=>setVal(n,cert.vals[s.names[j]]));
       else setVal(x.n,cert.vals[s.n]);});added.add(i);redraw();});
@@ -197,20 +201,20 @@ function grid(meta,sec,box,added){
   t.append(head);
   longest.forEach((it,k)=>{
     const tr=el('tr',{},el('th',{scope:'row',text:it.label||''}));
-    used.forEach(i=>{const x=maps[i].get(k),td=el('td');if(x){td.append(control(x));if(x.none){const b=el('button',{type:'button',class:'link',text:'No defects',tabindex:'-1'});b.onclick=()=>setVal(x.n,'None');td.append(b);}}tr.append(td);});
+    shown.forEach(i=>{const x=maps[i].get(k),td=el('td');if(x){td.append(control(x));if(x.none){const b=el('button',{type:'button',class:'link',text:'No defects',tabindex:'-1'});b.onclick=()=>setVal(x.n,'None');td.append(b);}}tr.append(td);});
     t.append(tr);
   });
   t.addEventListener('keydown',e=>{
     if(e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey)return;
-    const order=[];for(let col=1;col<=used.length;col++)t.querySelectorAll('tr').forEach(tr=>{const td=tr.children[col];if(td&&td.tagName==='TD')order.push(...focusables(td));});
+    const order=[];for(let col=1;col<=shown.length;col++)t.querySelectorAll('tr').forEach(tr=>{const td=tr.children[col];if(td&&td.tagName==='TD')order.push(...focusables(td));});
     const i=order.indexOf(document.activeElement),next=i<0?null:order[i+(e.shiftKey?-1:1)];
     if(next){e.preventDefault();next.focus();}
   });
-  t.style.minWidth=(190+used.length*175)+'px';t.style.maxWidth=(170+used.length*300)+'px';
+  if(!mob){t.style.minWidth=(190+used.length*175)+'px';t.style.maxWidth=(170+used.length*300)+'px';}
   box.append(el('div',{class:'gridwrap'},t));
   const bar=el('div',{class:'bar'});
   const free=rows.findIndex((r,i)=>!used.includes(i));
-  if(free>=0)bar.append(btn('Add '+sec.noun.toLowerCase(),'small',()=>{added.add(free);redraw();const cells=box.querySelectorAll('tr:nth-child(2) td');const f=cells.length&&focusables(cells[used.filter(u=>u<free).length])[0];if(f)f.focus();},'plus'));
+  if(free>=0)bar.append(btn('Add '+sec.noun.toLowerCase(),'small',()=>{added.add(free);box.current=free;redraw();const cells=box.querySelectorAll('tr:nth-child(2) td');const f=cells.length&&focusables(cells[mob?0:used.filter(u=>u<free).length])[0];if(f)f.focus();},'plus'));
   if(sec.noun==='Appliance'){
     const car=meta.auto.carry||[];
     const lv=car.length&&!rows.some(rowHas)?certs.filter(c=>c.id!==cert.id&&c.form_file===cert.form_file&&c.customer_id&&c.customer_id===cert.customer_id&&c.vals&&car.some(n=>c.vals[n])).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0]:null;
@@ -375,6 +379,12 @@ function zoomButton(area,meta){
   b.onmousedown=e=>e.preventDefault(); /* stay in the box you were filling in */
   paint();return b;
 }
+function hideButton(area,meta){
+  const b=btn('','small',()=>{ls.set('prevhide',ls.get('prevhide')==='1'?'0':'1');paint();if(area.last&&area.querySelector('svg.spot'))spotlight(area,meta,area.last);});
+  const paint=()=>{const off=ls.get('prevhide')==='1';b.textContent=off?'Show form':'Hide';area.classList.toggle('off',off);};
+  b.onmousedown=e=>e.preventDefault();
+  paint();return b;
+}
 function followFocus(formcol,preview,meta){
   formcol.addEventListener('focusin',e=>{
     let t=e.target.closest('[data-f]');
@@ -400,15 +410,21 @@ async function renderEntry(root,id){
   const formView=(ls.get('view')||'quick')==='form';
 
   const title=el('h1'),sub=el('p');
-  const status=btn('','primary',async()=>{cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
-  const label=()=>{status.lastChild.textContent=cert.status==='completed'?'Mark as draft':'Mark completed';headText();};
+  /* the same row of buttons goes at the top and, on Quick entry, again at the bottom */
+  const statuses=[];
+  const label=()=>{statuses.forEach(x=>{x.lastChild.textContent=cert.status==='completed'?'Mark as draft':'Mark completed';});headText();};
   const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no,cert.customer_name||'(no customer yet)',cert.status==='completed'?'Completed':'Draft','saved automatically'].filter(Boolean).join(' · ');};
   live.onSaved=headText;
-  const head=el('header',{class:'pagehead entry'},el('div',{},title,sub),el('div',{class:'bar'},
-    btn('Back','',()=>history.length>1?history.back():go('certificates'),'back'),
-    btn(formView?'Quick entry':'Form view','',async()=>{await saveCertNow();ls.set('view',formView?'quick':'form');render();},formView?'edit':'file'),
-    btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),status,
-    (()=>{const b=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');b.setAttribute('aria-label','Delete this certificate');b.title='Delete this certificate';return b;})()));
+  const actions=()=>{
+    const status=btn('','primary',async()=>{cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
+    statuses.push(status);
+    const bin=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');bin.setAttribute('aria-label','Delete this certificate');bin.title='Delete this certificate';
+    return el('div',{class:'bar actions'},
+      btn('Back','',()=>history.length>1?history.back():go('certificates'),'back'),
+      btn(formView?'Quick entry':'Form view','',async()=>{await saveCertNow();ls.set('view',formView?'quick':'form');render();},formView?'edit':'file'),
+      btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),status,bin);
+  };
+  const head=el('header',{class:'pagehead entry'},el('div',{},title,sub),actions());
   label();
   root.append(head);
   const dl=(i,values)=>{const d=el('datalist',{id:i});[...new Set(values)].forEach(v=>d.append(el('option',{value:v})));root.append(d);};
@@ -416,9 +432,10 @@ async function renderEntry(root,id){
   dl('dl_loc',LOCS.concat(used('location')));dl('dl_type',TYPES.concat(used('type')));dl('dl_make',used('make').sort());
 
   if(formView){
-    let zoom=+ls.get('zoom')||1.4;
+    const zk=isMobile()?'zoomMobile':'zoom';
+    let zoom=+ls.get(zk)||(isMobile()?2.6:1.4);
     const holder=el('div',{class:'formview'}),inner=buildPages(meta,true);
-    const setZoom=z=>{zoom=Math.max(1,Math.min(3,z));inner.style.width=(zoom*100)+'%';ls.set('zoom',zoom);};
+    const setZoom=z=>{zoom=Math.max(1,Math.min(isMobile()?4:3,z));inner.style.width=(zoom*100)+'%';ls.set(zk,zoom);};
     setZoom(zoom);holder.append(inner);
     root.append(el('div',{class:'bar'},btn('Smaller','small',()=>setZoom(zoom-.2)),btn('Bigger','small',()=>setZoom(zoom+.2),'zoom'),btn('Fit width','small',()=>setZoom(1)),el('span',{class:'muted',text:'Every box on the form. Tab or Enter moves to the next one.'})),holder);
   }else{
@@ -433,9 +450,10 @@ async function renderEntry(root,id){
       const link=el('button',{type:'button',class:'chip',text:sec.title,tabindex:'-1'});link.onclick=()=>{s.scrollIntoView({block:'start'});const f=focusables(s)[0];if(f)f.focus({preventScroll:true});};
       index.append(link);formcol.append(s);
     });
-    formcol.append(el('p',{class:'muted',text:'Tab: next box. Enter: down. In a button row press the first letter (Y, N, P, F, A for N/A). Ctrl+Enter: next section. Ctrl+S: save PDF. Ctrl+P: print.'}));
+    formcol.append(actions());label();
+    formcol.append(el('p',{class:'muted',text:'Tab: next box. Enter: down. In a button row press the first letter (Y, N, P, F, A for N/A). '+MOD+'+Enter: next section. '+MOD+'+S: save PDF. '+MOD+'+P: print.'}));
     const area=el('div',{class:'previewscroll'},buildPages(meta,false));
-    const preview=el('aside',{class:'previewcol'},el('div',{class:'subhead'},el('h2',{text:'Live preview'}),el('div',{class:'bar tight'},zoomButton(area,meta),btn('Enlarge','small',()=>sheet(cert.form_name,(sh,close)=>{
+    const preview=el('aside',{class:'previewcol'},el('div',{class:'subhead'},el('h2',{text:'Live preview'}),el('div',{class:'bar tight'},isMobile()?hideButton(area,meta):null,zoomButton(area,meta),btn('Enlarge','small',()=>sheet(cert.form_name,(sh,close)=>{
       const keep=view.els;view.els=new Map();const big=buildPages(meta,false);view.els=keep;sh.append(el('div',{class:'bigpages'},big),el('div',{class:'bar end'},btn('Close','primary',close)));
     },true),'zoom'))),area,
     el('p',{class:'muted',text:folder.dir?'Saves to: '+folder.dir.name+' / Certificates / '+customerFolder(cert):'No folder chosen: Save PDF goes to your Downloads folder.'}));

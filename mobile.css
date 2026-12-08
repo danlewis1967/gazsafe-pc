@@ -1,0 +1,100 @@
+/* The phone layout. Every rule starts with html.mobile, so the desktop layout is untouched. */
+.layoutpick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.welcome .layoutpick{justify-content:center;margin-top:12px}
+
+html.mobile{scroll-padding-bottom:90px;-webkit-text-size-adjust:100%}
+html.mobile body{display:block;max-width:480px;margin:0 auto;font-size:15px;overflow-x:clip}
+html.mobile h1{font-size:22px}
+html.mobile #page{display:block}
+html.mobile #main{padding:calc(12px + env(safe-area-inset-top,0px)) 10px calc(92px + env(safe-area-inset-bottom,0px));gap:12px}
+html.mobile #banner{padding:9px 12px}
+
+/* tabs along the bottom */
+html.mobile #side,html.mobile #side.tabs{position:fixed;top:auto;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;width:auto;height:auto;z-index:15;flex-direction:row;flex-wrap:nowrap;align-items:stretch;gap:0;overflow:visible;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+html.mobile #side.tabs a,html.mobile #side.tabs .more{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;padding:0;border:0;border-radius:8px;background:transparent;color:#D5E0EC;font:inherit;font-size:11.5px;text-decoration:none;cursor:pointer}
+html.mobile #side.tabs a.on,html.mobile #side.tabs .more.on{background:#fff;color:var(--navy);font-weight:600}
+
+/* finger-sized controls; 16px text stops the iPhone zooming in when you tap a box */
+html.mobile input,html.mobile select,html.mobile textarea{font-size:16px}
+html.mobile input:not([type=checkbox]),html.mobile select{height:44px}
+html.mobile .btn{min-height:44px}
+html.mobile .btn.small,html.mobile .coltools .btn{min-height:38px;font-size:14px}
+html.mobile .chip,html.mobile .fav{min-height:38px;font-size:14px}
+html.mobile .opt{min-height:44px;font-size:15px;min-width:0;white-space:normal;line-height:1.2;overflow-wrap:anywhere;padding:3px 4px}
+html.mobile .opts{min-width:0}
+html.mobile .card,html.mobile .sec,html.mobile .formcol,html.mobile .fields>*{min-width:0;max-width:100%}
+html.mobile .trio input{min-width:0;width:100%}
+html.mobile .tick{width:34px;height:34px}
+html.mobile .checkrow{min-height:44px}
+html.mobile .link{min-height:34px;font-size:14px}
+html.mobile summary{min-height:34px}
+
+/* one column */
+html.mobile .split,html.mobile .split.wide-left,html.mobile .split.cust,html.mobile .split.even{grid-template-columns:minmax(0,1fr)}
+html.mobile .people,html.mobile .fields.two,html.mobile .fields.three,html.mobile .fields.flow,html.mobile .picklist.cols,html.mobile .choices{grid-template-columns:minmax(0,1fr)}
+html.mobile .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html.mobile .stat{padding:10px 12px}
+html.mobile .welcome{margin-top:0}
+html.mobile .pagehead{flex-direction:column;align-items:stretch;gap:10px}
+html.mobile .pagehead .bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+html.mobile .pagehead .bar>.search,html.mobile .pagehead .bar>select{grid-column:1/-1}
+html.mobile .search{width:100%;min-height:44px}
+html.mobile .f.question{flex-direction:column;align-items:stretch;gap:6px}
+html.mobile .f.question>div{min-width:0;width:100%}
+html.mobile .f.short{width:100%}
+html.mobile .cardhead{padding:12px}
+html.mobile .pad{padding:0 12px 12px}
+html.mobile .card.pad{padding:12px}
+
+/* lists become cards, one for each row */
+html.mobile table.data,html.mobile table.data tbody,html.mobile table.data tr,html.mobile table.data td{display:block;width:auto}
+html.mobile table.data thead{display:none}
+html.mobile table.data tr{padding:10px 12px;border-top:1px solid var(--line)}
+html.mobile table.data td{border:0;padding:2px 0;white-space:normal;overflow-wrap:anywhere}
+html.mobile table.data td:empty{display:none}
+html.mobile table.data td[data-label]:not(:first-child):not(.act):not([data-label=""])::before{content:attr(data-label) ": ";color:var(--muted);font-size:13px}
+html.mobile table.data td.act{text-align:left;width:auto;padding-top:6px}
+html.mobile table.data .bar.tight{flex-wrap:wrap;justify-content:flex-start}
+html.mobile .tablefoot{display:none}
+html.mobile .rows>div{flex-wrap:wrap}
+
+/* certificate: preview pinned at the top, questions underneath */
+html.mobile .bar.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html.mobile .bar.actions .btn{padding:0 4px;font-size:13.5px;gap:4px}
+html.mobile .bar.actions{grid-auto-flow:row dense}
+html.mobile .bar.actions .btn.primary{grid-column:1/-1}
+html.mobile .pagehead .btn{white-space:normal;line-height:1.2}
+html.mobile .entrysplit{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+html.mobile .previewcol{order:-1;position:sticky;top:0;z-index:12;background:var(--bg);padding:calc(4px + env(safe-area-inset-top,0px)) 0 6px;border-bottom:1px solid var(--edge)}
+html.mobile .previewcol h2{font-size:14px}
+html.mobile .previewcol .subhead{gap:4px}
+html.mobile .previewcol>p{display:none}
+html.mobile .previewscroll{height:170px;max-height:none;background:#fff}
+html.mobile .previewscroll.off{display:none}
+html.mobile .formcol .sec,html.mobile .formcol input,html.mobile .formcol textarea,html.mobile .formcol .opts,html.mobile .formcol .tick{scroll-margin-top:250px}
+html.mobile .formcol>p.muted{display:none}
+html.mobile .formcol>.chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+html.mobile .formcol>.chips .chip{flex:none}
+html.mobile .gridwrap{overflow:visible;margin-top:8px}
+html.mobile table.appgrid,html.mobile table.appgrid tbody,html.mobile table.appgrid tr,html.mobile table.appgrid th,html.mobile table.appgrid td{display:block;width:100%}
+html.mobile table.appgrid th:first-child{width:100%;position:static;padding:8px 0 3px;font-size:13px}
+html.mobile table.appgrid tr:first-child th:first-child{display:none}
+html.mobile table.appgrid th{padding:3px 0}
+html.mobile table.appgrid td{padding:0}
+html.mobile table.appgrid td input{height:44px}
+html.mobile table.appgrid td textarea{height:70px;font-size:16px}
+html.mobile .formview{max-height:70vh}
+
+/* pop-up boxes and messages */
+html.mobile .overlay{padding:calc(10px + env(safe-area-inset-top,0px)) 8px calc(10px + env(safe-area-inset-bottom,0px))}
+html.mobile .sheet,html.mobile .sheet.wide{width:100%;max-width:460px;padding:14px}
+html.mobile .sheet .bar.end{flex-wrap:wrap}
+html.mobile .sheet .bar.end .btn{flex:1 1 auto}
+html.mobile .sheet table:not(.data){display:block;overflow-x:auto}
+html.mobile .bigpages{max-height:55vh;overflow:auto;margin-bottom:10px;border:1px solid var(--line)}
+html.mobile .bigpages .pages{width:220%}
+html.mobile .sheet label.ink{margin:8px 0}
+html.mobile #toast{bottom:calc(80px + env(safe-area-inset-bottom,0px));width:max-content;max-width:92%}
+html.mobile .notice{flex-wrap:wrap;justify-content:flex-start;gap:8px}
+html.mobile .notice>span:not(.ic){flex:1;min-width:0}
+html.mobile .notice>.btn{flex:1 0 100%}

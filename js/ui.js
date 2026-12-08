@@ -8,8 +8,21 @@ function companyLogoUrl(){
   if(company.logo!==logoFor){if(logoUrl)URL.revokeObjectURL(logoUrl);logoFor=company.logo;logoUrl=company.logo&&company.logo.length?URL.createObjectURL(new Blob([company.logo],{type:company.logo_mime||'image/png'})):null;}
   return logoUrl;
 }
+function renderTabs(s,page){
+  s.className='tabs';
+  const active=page==='certificate'?'certificates':page,main=['dashboard','customers','certificates','reminders'],short={dashboard:'Home',certificates:'Certificates'};
+  main.forEach(k=>{const[,i,t]=NAV.find(n=>n[0]===k);const a=el('a',{href:'#/'+k,class:k===active?'on':''},icon(i,22),el('span',{text:short[k]||t}));if(k===active)a.setAttribute('aria-current','page');s.append(a);});
+  const more=el('button',{type:'button',class:'more'+(main.includes(active)?'':' on')},icon('forms',22),el('span',{text:'More'}));
+  more.onclick=()=>sheet('More',(sh,close)=>{
+    const list=el('div',{class:'picklist'});
+    NAV.filter(n=>!main.includes(n[0])).forEach(([k,i,t])=>{const b=el('button',{type:'button'},icon(i,20),el('span',{text:t}));b.onclick=()=>{close();go(k);};list.append(b);});
+    sh.append(list,el('p',{class:'muted',text:'GazSafe PC · Version '+APP_VERSION+' · '+APP_BUILT}),el('div',{class:'bar end'},btn('Close','',close)));
+  });
+  s.append(more);
+}
 function renderSide(page){
   const s=$('#side');s.textContent='';
+  if(isMobile())return renderTabs(s,page);
   const compact=page==='certificate';s.className=compact?'compact':'';
   const url=companyLogoUrl(),u=defaultEngineer();
   if(!compact){
@@ -27,7 +40,7 @@ function banner(){
   const last=ls.get('lastBackup'),old=!last||(Date.now()-new Date(last))>14*864e5;
   if(updateReady){msg='A new version has been downloaded.';act=btn('Reload now','primary',async()=>{await saveCertNow();location.reload();});}
   else if(folder.dir&&!folder.ok){msg='Saving to "'+folder.dir.name+'" is paused until you allow it.';act=btn('Allow saving','primary',reconnectFolder);}
-  else if(!folder.dir&&folder.canUse&&(customers.length||certs.length)){msg='Choose a folder on this computer for your PDFs and automatic backups.';act=btn('Choose folder','primary',chooseFolder,'folder');}
+  else if(!folder.dir&&folder.canUse&&!isMobile()&&(customers.length||certs.length)){msg='Choose a folder on this computer for your PDFs and automatic backups.';act=btn('Choose folder','primary',chooseFolder,'folder');}
   else if(!folder.canUse&&customers.length&&old){msg='This browser cannot save into a folder. Download a backup now and then.';act=btn('Download backup','primary',makeBackupDownload);}
   b.className=msg?'':'hidden';if(msg)b.append(el('span',{text:msg}),act);
 }
@@ -63,7 +76,7 @@ function table(key,cols,rows,opts){
     const max=opts.max||400;
     sorted.slice(0,max).forEach(r=>{
       const tr=el('tr',{class:opts.selected&&opts.selected(r)?'sel':''});
-      cols.forEach(c=>{const x=c.c(r);tr.append(el('td',{class:c.cls||''},x));});
+      cols.forEach(c=>{const x=c.c(r);tr.append(el('td',{class:c.cls||'','data-label':c.h},x));});
       if(opts.open){tr.tabIndex=0;tr.onclick=e=>{if(!e.target.closest('button,a'))opts.open(r);};
         tr.onkeydown=e=>{if(e.target!==tr)return;if(e.key==='Enter'){e.preventDefault();opts.open(r);}else if(e.key==='ArrowDown'&&tr.nextSibling){e.preventDefault();tr.nextSibling.focus();}else if(e.key==='ArrowUp'&&tr.previousSibling){e.preventDefault();tr.previousSibling.focus();}};}
       body.append(tr);
@@ -168,7 +181,7 @@ const needsWelcome=()=>!ls.get('welcomed')&&!customers.length&&!certs.length;
 function renderWelcome(root){
   const choice=(ic,title,text,button,cls,fn)=>el('section',{class:'card pad choice'},icon(ic,28),el('h2',{text:title}),el('p',{class:'muted',text}),btn(button,cls,fn));
   root.append(el('div',{class:'welcome'},
-    el('h1',{text:'Welcome to GazSafe PC'}),el('p',{text:'How would you like to start? Everything stays on this computer.'}),
+    el('h1',{text:'Welcome to GazSafe PC'}),el('p',{text:'How would you like to start? Everything stays on this '+(isMobile()?'phone':'computer')+'.'}),layoutSwitch(),
     el('p',{class:'muted'},'Best opened in Google Chrome or Microsoft Edge. ',el('a',{href:'#/help',text:'Read the help'})),
     el('div',{class:'choices'},
       choice('imp','Import now','Use a GazSafe backup file, an EasyInvoice backup, a CSV spreadsheet or a vCard. You see what is in it before anything is added.','Choose a file to import','primary',()=>importFlow()),
@@ -179,6 +192,7 @@ function renderDashboard(root){
   ls.set('welcomed','1');
   root.append(header('Dashboard',new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),
     btn('Add customer','',()=>go('customers/new'),'plus'),btn('New certificate','primary',()=>newCertificate(),'plus')));
+  root.append(layoutSwitch());
   if(!customers.length&&!certs.length){
     root.append(card('Getting started',el('div',{class:'pad'},el('ol',{class:'steps'},
       el('li',{},el('b',{text:'Bring your data across. '}),'Restore a GazSafe backup file. Or import an EasyInvoice backup, CSV or vCard.'),
@@ -213,6 +227,7 @@ function renderDashboard(root){
     el('p',{class:'muted',text:'PDFs are saved in one folder per customer. Last backup: '+(last?new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'never')}),
     el('div',{class:'bar'},folder.dir&&folder.ok?btn('Back up now','',async()=>{await writeData();await makeNoise('Backup written to your folder');render();}):btn('Download backup','',async()=>{await makeBackupDownload();render();}),folder.canUse?btn(folder.dir?'Change folder':'Choose folder','',chooseFolder):null)));
   root.append(el('div',{class:'split wide-left'},tbl,el('div',{class:'stack'},card('Recent certificates',recent),files)));
+  if(isMobile())root.append(el('p',{class:'muted',text:'GazSafe PC · Version '+APP_VERSION}));
 }
 async function makeNoise(m){toast(m);}
 
@@ -281,7 +296,8 @@ function renderCustomers(root,id){
   const sel=id&&id!=='new'?customers.find(c=>c.id===+id):null;
   const active=customers.filter(c=>c.active!==0).length;
   const list=el('div');
-  root.append(header('Customers',active+' active',searchBox('Search name, address, postcode, phone',custQ,v=>{custQ=v;draw();}),btn('Import','',()=>importFlow(),'imp'),btn('Add customer','primary',()=>go('customers/new'),'plus')));
+  const alone=isMobile()&&(id==='new'||sel);
+  if(!alone)root.append(header('Customers',active+' active',searchBox('Search name, address, postcode, phone',custQ,v=>{custQ=v;draw();}),btn('Import','',()=>importFlow(),'imp'),btn('Add customer','primary',()=>go('customers/new'),'plus')));
   const lastFor=new Map(),dueFor=new Map();
   certs.forEach(c=>{if(c.customer_id&&(c.date||'')>(lastFor.get(c.customer_id)||''))lastFor.set(c.customer_id,c.date);});
   dueList().forEach(c=>{if(c.customer_id&&!dueFor.has(c.customer_id))dueFor.set(c.customer_id,c);});
@@ -300,7 +316,7 @@ function renderCustomers(root,id){
   };
   draw();
   const panel=id==='new'?customerForm(null):sel?(editing===sel.id?customerForm(sel):customerDetail(sel)):null;
-  root.append(panel?el('div',{class:'split cust'},list,panel):list);
+  root.append(alone?panel:panel?el('div',{class:'split cust'},list,panel):list);
   if(panel&&(id==='new'||editing)){const i=panel.querySelector('input');if(i)i.focus();}
 }
 let editing=null;
@@ -492,6 +508,11 @@ function renderHelp(root){
     el('p',{class:'kv'},el('b',{text:folder.canUse?'This browser can use your own folder.':'This browser cannot use your own folder. Open GazSafe PC in Chrome or Edge.'})),
     p('To open it like a normal program, look for "Install" in the address bar or the browser menu.'),
     p('Your records are kept inside the browser you use, so always open GazSafe PC in the same one. Do not use a private or incognito window.')));
+  const phone=card('On a phone',pad(list(
+    'The Dashboard has a switch for Mobile version or Desktop version.',
+    'A phone keeps its own records. Use Download a backup file on one device and Restore on the other to copy them across.',
+    'In a certificate, the form preview stays at the top and follows the box you are in. Hide takes it away.',
+    'View PDF, Print and Save PDF open a screen with Share, save or print.')));
   const start=card('Getting started',pad(steps(
     'Company & engineer: add your details and logo. They are filled in on every form.',
     'Import & backup: bring in customers from a GazSafe backup, EasyInvoice, a spreadsheet (CSV) or a vCard. You see a preview first.',
@@ -509,16 +530,16 @@ function renderHelp(root){
     'Backups are saved in Backups. Copy one to a memory stick now and then.',
     'If saving is paused after reopening the browser, click Allow saving.',
     'Clearing "site data" in the browser removes your records. Keep a backup.')));
-  const keys=card('Keyboard shortcuts',pad(p('On a Mac, use Command instead of Ctrl.'),list(
+  const keys=card('Keyboard shortcuts',pad(p(IS_MAC?'⌘ is the Command key, next to the space bar.':'On a Mac, use Command instead of Ctrl.'),list(
     'N: new certificate','/ : jump to the search box','Tab: next box. Enter: down','Y, N, P, F or A: pick Yes, No, Pass, Fail or N/A in a button row',
-    'Ctrl + Enter: next section','Ctrl + S: save the PDF','Ctrl + P: print')));
+    MOD+' + Enter: next section',MOD+' + S: save the PDF',MOD+' + P: print')));
   const trouble=card('If something is not right',pad(list(
     'Old version showing: close the tab, open it again, then reload once or twice.',
     'No Choose folder button: open GazSafe PC in Chrome or Edge.',
     'Works offline: open it once with the internet on first.',
     'Check for a new version under Import & backup, Check for app update.')),
     pad(el('p',{class:'muted',text:'Version '+APP_VERSION+' ('+APP_BUILT+')'})));
-  root.append(el('div',{class:'split even'},el('div',{class:'stack'},browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
+  root.append(el('div',{class:'split even'},el('div',{class:'stack'},phone,browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
 }
 
 /* ---------- start up, updates, offline ---------- */
