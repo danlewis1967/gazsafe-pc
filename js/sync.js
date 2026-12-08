@@ -106,7 +106,7 @@ async function applyOne(r,k,map,lists){
     const taken=new Set([...map.values()].filter(x=>x.type===type).map(x=>x.lid));
     if(type==='company'||type==='prefs')mine=all[0]||null;
     else if(type==='customers'&&!r.deleted){const key=dupKey(unstable(r.data));mine=all.find(x=>!taken.has(x.id)&&dupKey(x)===key)||null;}
-    else if(type==='certs'&&!r.deleted){const key=x=>[x.cert_no,x.form_file,x.created].join('|'),want=key(unstable(r.data));mine=all.find(x=>!taken.has(x.id)&&key(x)===want)||null;}
+    else if(type==='certs'&&!r.deleted){const w=unstable(r.data),pool=all.filter(x=>!taken.has(x.id)&&x.form_file===w.form_file&&x.created===w.created);mine=pool.find(x=>x.cert_no===w.cert_no)||pool.find(x=>!x.cert_no||!w.cert_no)||null;}
     else if(type==='forms'&&!r.deleted){const n=unstable(r.data).name;mine=all.find(x=>!taken.has(x.id)&&x.name===n)||null;}
     else if(type==='users'&&!r.deleted){const n=(unstable(r.data).full_name||'').toLowerCase();mine=all.find(x=>!taken.has(x.id)&&(x.full_name||'').toLowerCase()===n)||null;}
     e={k,type,uid:r.uid,lid:mine?mine.id:null,seq:0,base:null};
@@ -125,8 +125,8 @@ async function applyOne(r,k,map,lists){
     text=stable(m.value);
     if(m.clash&&type==='certs'){ /* keep the other device's version too */
       const copy={...unstable(r.data),customer_id:mine.customer_id,engineer_id:mine.engineer_id,renewed_from:mine.renewed_from};
-      copy.cert_no=(copy.cert_no||'')+' (copy)';await tx('certs',s=>s.add(copy));
-      logLine('sync','two devices changed the same box: copy kept');toast('Both devices changed '+(mine.cert_no||'a certificate')+'. The other version is kept as "'+copy.cert_no+'".',true);}
+      if(copy.cert_no)copy.cert_no+=' (copy)';else copy.copy=true;await tx('certs',s=>s.add(copy));
+      logLine('sync','two devices changed the same box: copy kept');toast('Both devices changed '+(mine.cert_no||'a certificate')+'. The other version is kept as "'+certLabel(copy)+'".',true);}
   }
   const rec=unstable(text);
   if(type==='prefs'){ls.set('fav',JSON.stringify(rec.fav||[]));e.lid=1;}

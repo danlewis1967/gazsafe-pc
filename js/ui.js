@@ -94,7 +94,7 @@ function table(key,cols,rows,opts){
 
 /* ---------- starting a certificate ---------- */
 function newCertificate(o){
-  o=o||{};const w={form:o.form||null,cust:o.cust||null,newCust:!!o.newCust,from:o.from||null,all:false,eng:null,date:'',certNo:nextCertNo(),useFrom:true};
+  o=o||{};const w={form:o.form||null,cust:o.cust||null,newCust:!!o.newCust,from:o.from||null,all:false,eng:null,date:'',useFrom:true};
   w.eng=w.from&&users.some(u=>u.id===w.from.engineer_id)?w.from.engineer_id:(defaultEngineer()||{}).id||null;
   const renew=!!o.from;
   getMeta().then(meta=>{
@@ -127,17 +127,15 @@ function newCertificate(o){
         if(!renew&&w.cust)w.from=previousCert(w.cust,w.form);
         const sel=el('select',{id:'w_eng'});users.forEach(u=>sel.append(el('option',{value:u.id,text:u.full_name})));if(!users.length)sel.append(el('option',{value:'',text:'(no engineer set up)'}));sel.value=w.eng==null?'':String(w.eng);sel.onchange=()=>w.eng=sel.value?+sel.value:null;
         const dt=el('input',{type:'date',value:w.date,id:'w_date'});dt.onchange=()=>w.date=dt.value;
-        const cn=el('input',{type:'text',value:w.certNo,id:'w_no',autocomplete:'off'});cn.oninput=()=>w.certNo=cn.value.trim();
         body.append(el('div',{class:'kv'},el('b',{text:'Form: '}),f?f.name:w.form),el('div',{class:'kv'},el('b',{text:'Customer: '}),c?c.name:w.newCust?'New customer - type the details on the form':(w.from&&w.from.customer_name)||'(none)'));
-        body.append(el('div',{class:'fields three'},labelled('Engineer',sel),labelled('Date (can be added later)',dt),labelled('Certificate number',cn)));
+        body.append(el('div',{class:'fields two'},labelled('Engineer',sel),labelled('Date (can be added later)',dt)),
+          el('p',{class:'muted',text:'Certificate number: given and locked when you press Mark completed. Next one: '+nextCertNo()}));
         if(w.from&&(meta[w.form].auto.carry||[]).length){
           const cb=el('input',{type:'checkbox'});cb.checked=w.useFrom;cb.onchange=()=>w.useFrom=cb.checked;
           body.append(el('label',{class:'chk'},cb,'Carry across the appliances from '+(w.from.undated?'last time':certDate(w.from))+' (readings and results start blank)'));
         }else if(w.from)body.append(el('p',{class:'muted',text:'Your details and the customer are filled in. This form starts with its other boxes blank.'}));
         if(!users.length)body.append(el('p',{class:'warn',text:'Add your engineer details under Company & engineer so they fill in by themselves.'}));
         const make=btn(renew?'Create renewed certificate':'Create certificate','primary',async()=>{
-          if(!w.certNo){toast('Please enter a certificate number',true);return;}
-          if(certs.some(x=>(x.cert_no||'').toLowerCase()===w.certNo.toLowerCase())&&!await confirmX('Certificate number '+w.certNo+' is already used. Use it again?','Use it'))return;
           make.disabled=true;
           try{const id=await createCert({...w,from:w.useFrom?w.from:null});close();go('cert/'+id);}catch(e){console.error(e);toast('Could not create it: '+e.message,true);make.disabled=false;}
         },'check');
@@ -170,7 +168,7 @@ async function openPlace(start){
 async function deleteCert(c){
   const place=await savedPlace(c);
   const yes=await new Promise(res=>{let done=false;sheet('Please confirm',(sh,close)=>{
-    sh.append(el('p',{text:'Delete certificate '+(c.cert_no||'')+' for '+(c.customer_name||'(no customer)')+'? This cannot be undone.'}),el('p',{class:'muted',text:place.text}));
+    sh.append(el('p',{text:'Delete certificate '+certLabel(c)+' for '+(c.customer_name||'(no customer)')+'? This cannot be undone.'}),el('p',{class:'muted',text:place.text}));
     const cancel=btn('Cancel','',()=>close());
     sh.append(el('div',{class:'bar end'},place.start?btn('Open saved location','',()=>openPlace(place.start),'folder'):null,cancel,btn('Delete','danger solid',()=>{done=true;close();})));
     sh.parentNode._closed=()=>res(done);cancel.focus();
@@ -227,11 +225,11 @@ function renderDashboard(root){
     table('due',[
       {h:'Customer',v:c=>c.customer_name||'',c:c=>el('b',{text:c.customer_name||'(no customer)'})},
       {h:'Postcode',v:c=>(customers.find(x=>x.id===c.customer_id)||{}).postcode||'',c:c=>(customers.find(x=>x.id===c.customer_id)||{}).postcode||''},
-      {h:'Form',v:c=>c.form_name||'',c:c=>c.form_name||''},{h:'Cert. no.',v:c=>c.cert_no||'',c:c=>c.cert_no||'',cls:'nw'},
+      {h:'Form',v:c=>c.form_name||'',c:c=>c.form_name||''},{h:'Cert. no.',v:c=>c.cert_no||'',c:c=>certLabel(c),cls:'nw'},
       {h:'Due',v:c=>c.next_due,c:c=>fmtD(c.next_due),cls:'nw'},{h:'Status',v:c=>dueInfo(c).days,c:c=>badge(dueInfo(c)),cls:'nw'},
       {h:'',c:c=>btn('Renew','small',()=>c.manual?newCertificate({cust:c.customer_id}):renewCert(c),'renew'),cls:'act'}],rows,{sort:4,open:c=>go(c.manual?'customers/'+c.customer_id:'cert/'+c.id),empty:certs.length?'Nothing due in the next 60 days':'No certificates yet'}));
   const recent=el('div',{class:'rows'});
-  certs.slice(0,6).forEach(c=>{const a=el('a',{href:'#/cert/'+c.id},el('span',{},el('b',{text:c.customer_name||'(no customer)'}),el('small',{text:[c.form_name,c.cert_no].filter(Boolean).join(' · ')})),el('span',{class:'badge '+(c.status==='completed'?'ok':'draft'),text:c.status==='completed'?'Completed':'Draft'}));recent.append(a);});
+  certs.slice(0,6).forEach(c=>{const a=el('a',{href:'#/cert/'+c.id},el('span',{},el('b',{text:c.customer_name||'(no customer)'}),el('small',{text:[c.form_name,certLabel(c)].filter(Boolean).join(' · ')})),el('span',{class:'badge '+(c.status==='completed'?'ok':'draft'),text:c.status==='completed'?'Completed':'Draft'}));recent.append(a);});
   if(!certs.length)recent.append(el('p',{class:'muted pad',text:'No certificates yet.'}));
   const last=ls.get('lastBackup');
   const files=card('Your files',el('div',{class:'pad'},
@@ -335,7 +333,7 @@ function customerDetail(c){
   const kv=(k,v)=>v?el('div',{class:'dl'},el('span',{text:k}),el('span',{text:v})):null;
   const hist=el('div',{class:'rows'});
   const mine=certs.filter(x=>x.customer_id===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  mine.forEach(x=>hist.append(el('div',{},el('span',{},el('b',{text:x.form_name}),el('small',{text:[x.cert_no,certDate(x),x.status==='completed'?'Completed':'Draft'].filter(Boolean).join(' · ')})),el('span',{class:'bar tight'},btn('Open','small',()=>go('cert/'+x.id)),btn('Renew','small',()=>renewCert(x))))));
+  mine.forEach(x=>hist.append(el('div',{},el('span',{},el('b',{text:x.form_name}),el('small',{text:[certLabel(x),certDate(x),x.status==='completed'?'Completed':'Draft'].filter(Boolean).join(' · ')})),el('span',{class:'bar tight'},btn('Open','small',()=>go('cert/'+x.id)),btn('Renew','small',()=>renewCert(x))))));
   if(!mine.length)hist.append(el('p',{class:'muted',text:'No certificates yet.'}));
   const mail=c.email?el('a',{class:'btn small',href:'mailto:'+c.email,text:'Email'}):null;
   return el('section',{class:'card pad detail'},
@@ -380,11 +378,11 @@ function renderCertificates(root){
   root.append(header('Certificates',certs.length+' saved',searchBox('Search customer, form or number',certQ,v=>{certQ=v;draw();}),btn('New certificate','primary',()=>newCertificate(),'plus')));
   const draw=()=>{
     const t=certQ.trim().toLowerCase();
-    const rows=certs.filter(c=>(certFilter==='all'||(certFilter==='draft'?c.status!=='completed':c.status==='completed'))&&(!t||[c.customer_name,c.form_name,c.cert_no].join(' ').toLowerCase().includes(t)));
+    const rows=certs.filter(c=>(certFilter==='all'||(certFilter==='draft'?c.status!=='completed':c.status==='completed'))&&(!t||[c.customer_name,c.form_name,certLabel(c)].join(' ').toLowerCase().includes(t)));
     list.textContent='';
     list.append(card(null,el('div',{class:'cardhead'},el('h2',{text:'All certificates'}),chipsRow([['all','All'],['draft','Drafts'],['completed','Completed']],certFilter,k=>{certFilter=k;draw();})),
       table('certs',[
-        {h:'Cert. no.',v:c=>c.cert_no||'',c:c=>el('b',{text:c.cert_no||''}),cls:'nw'},{h:'Customer',v:c=>c.customer_name||'',c:c=>c.customer_name||'(no customer)'},
+        {h:'Cert. no.',v:c=>c.cert_no||'',c:c=>el('b',{text:certLabel(c)}),cls:'nw'},{h:'Customer',v:c=>c.customer_name||'',c:c=>c.customer_name||'(no customer)'},
         {h:'Form',v:c=>c.form_name||'',c:c=>c.form_name||''},{h:'Date',v:c=>c.date||'',c:c=>certDate(c),cls:'nw'},
         {h:'Next due',v:c=>c.next_due||'9999',c:c=>fmtD(c.next_due)||'—',cls:'nw'},{h:'Status',v:c=>c.status||'',c:c=>el('span',{class:'badge '+(c.status==='completed'?'ok':'draft'),text:c.status==='completed'?'Completed':'Draft'}),cls:'nw'},
         {h:'',cls:'act',c:c=>el('span',{class:'bar tight'},btn('Renew','small',()=>renewCert(c),'renew'),btn('PDF','small',()=>viewPdf(c),'file'),btn('','small icon',async()=>{if(await deleteCert(c))render();},'trash'))}
@@ -450,6 +448,33 @@ function fieldSet(spec,values,inputs){
   spec.forEach(([k,label,type])=>{const i=type==='area'?el('textarea',{rows:3,name:k}):el('input',{type:type||'text',name:k,autocomplete:'off'});i.value=(values&&values[k])||'';inputs[k]=i;if(k==='postcode')i.onblur=()=>i.value=fmtPostcode(i.value);g.append(labelled(label,i));});
   return g;
 }
+function numbersCard(){
+  const pre=el('input',{type:'text',value:company.cert_prefix||'',maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. PLUMB',id:'cert_prefix'});
+  const letter=el('select',{'aria-label':'Letter for this device'});'PLWMDRST'.split('').forEach(x=>letter.append(el('option',{value:x,text:x})));letter.value=settings.letter;
+  const nextEl=el('b'),show=()=>nextEl.textContent=nextCertNo(pre.value);
+  pre.oninput=show;letter.onchange=async()=>{settings.letter=letter.value;await saveSettings();show();};
+  show();
+  return card('Certificate numbers',el('div',{class:'pad'},
+    el('div',{class:'fields two'},labelled('Your prefix (letters and numbers)',pre),labelled('Letter for this device',letter)),
+    el('p',{},'Next number: ',nextEl),
+    el('p',{class:'muted',text:'A number is given and locked when you press Mark completed. The letter stops two devices giving out the same number. Signing in to sync gives each device its own letter; without sync, choose a different letter on each device.'}),
+    el('div',{class:'bar end'},btn('Save prefix','primary',async()=>{const v=cleanPrefix(pre.value);if(!v)return toast('Type a prefix using letters or numbers',true);await put('company',{...company,cert_prefix:v,id:1});await loadAll();toast('Prefix saved: '+v);render();}))));
+}
+/* asked once, the first time a certificate needs a number */
+async function needPrefix(){
+  if(cleanPrefix(company.cert_prefix))return true;
+  const got=await ask('Choose your certificate prefix',(sh,pick)=>{
+    const i=el('input',{type:'text',maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. PLUMB'}),next=el('b'),show=()=>next.textContent=nextCertNo(i.value);
+    i.oninput=show;show();
+    const ok=()=>{const v=cleanPrefix(i.value);if(!v){toast('Type a prefix using letters or numbers',true);i.focus();return;}pick(v);};
+    i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok();}};
+    sh.append(el('p',{text:'This goes at the front of every certificate number. You only need to choose it once.'}),labelled('Your prefix',i),el('p',{},'This certificate will be ',next),
+      el('div',{class:'bar end'},btn('Cancel','',()=>pick('')),btn('Use this prefix','primary',ok)));
+    i.focus();
+  });
+  if(!got)return false;
+  await put('company',{...company,cert_prefix:got,id:1});await loadAll();return true;
+}
 function renderCompany(root){
   root.append(header('Company & engineer','These fill in automatically on every new certificate.'));
   const ci={};let logo=company.logo&&company.logo.length?company.logo:null,mime=company.logo_mime||'',url=null;
@@ -477,7 +502,7 @@ function renderCompany(root){
     userId=await put('users',{...(user||{}),...v,is_default:d,active:1});await loadAll();
     if(!users.some(u=>u.is_default)){const u=users.find(x=>x.id===userId);u.is_default=1;await put('users',u);await loadAll();}
     toast('Engineer saved');render();};
-  root.append(el('div',{class:'split even'},coForm,uForm));
+  root.append(el('div',{class:'split even'},coForm,uForm),numbersCard());
 }
 
 /* ---------- IMPORT & BACKUP ---------- */
@@ -497,9 +522,6 @@ async function renderData(root){
     el('div',{class:'kv'},icon('folder'),' ',folder.dir?folder.dir.name+(folder.ok?'':' (paused)'):folder.canUse?'No folder chosen':'This browser saves to your Downloads folder (Chrome can use your own folder)'),
     el('p',{class:'muted',text:'PDFs go in Certificates, one subfolder per customer. Backups go in Backups (one a day, the last 30 kept). Note: if you pick a OneDrive or iCloud folder, Windows or macOS will copy it online.'}),
     el('div',{class:'bar'},folder.canUse?btn(folder.dir?'Change folder':'Choose folder','primary',chooseFolder,'folder'):null,folder.dir&&!folder.ok?btn('Allow saving','',reconnectFolder):null)));
-  const letter=el('select',{'aria-label':'Certificate letter'});'PLWMDRST'.split('').forEach(x=>letter.append(el('option',{value:x,text:x})));letter.value=settings.letter;
-  const nextEl=el('b',{text:nextCertNo()});letter.onchange=async()=>{settings.letter=letter.value;await saveSettings();nextEl.textContent=nextCertNo();};
-  const num=card('Certificate numbers',el('div',{class:'pad'},el('p',{},'Next number: ',nextEl),el('p',{class:'muted',text:'The letter keeps certificate numbers made on different devices apart. If you also use this app on a second computer, give that one a different letter.'}),labelled('Letter for this computer',letter)));
   let persisted='unknown';try{persisted=(await navigator.storage.persisted())?'protected':'not protected - keep backups';}catch(e){}
   const info=card('This computer',el('div',{class:'pad'},
     el('div',{class:'kv',text:customers.length+' customers · '+users.length+' engineer(s) · '+forms.length+' forms · '+certs.length+' certificates'}),
@@ -509,7 +531,7 @@ async function renderData(root){
       if(!await confirmX('Really delete everything? Make sure you have a backup.','Yes, delete',true))return;
       clearTimeout(dataT);await syncForget(true);for(const s of['customers','users','company','forms','certs'])await clearStore(s);await loadAll();await seedForms();ls.del('welcomed');ls.del('fav');ls.del('formView');ls.del('remindDays');ls.del('notified');toast('Everything deleted');go('dashboard');}))));
   if(route().page!=='data')return;
-  root.append(el('div',{class:'split even'},el('div',{class:'stack'},imp,bak),el('div',{class:'stack'},fold,num,info)));
+  root.append(el('div',{class:'split even'},el('div',{class:'stack'},imp,bak),el('div',{class:'stack'},fold,info)));
 }
 
 /* ---------- HELP ---------- */
@@ -552,6 +574,12 @@ function renderHelp(root){
   const keys=card('Keyboard shortcuts',pad(p(IS_MAC?'⌘ is the Command key, next to the space bar.':'On a Mac, use Command instead of Ctrl.'),list(
     'N: new certificate','/ : jump to the search box','Tab: next box. Enter: down','Y, N, P, F or A: pick Yes, No, Pass, Fail or N/A in a button row',
     MOD+' + Enter: next section',MOD+' + S: save the PDF',MOD+' + P: print')));
+  const numberHelp=card('Certificate numbers',pad(list(
+    'They look like PLUMBP-000001: your prefix, a letter for the device, then a 6-digit count.',
+    'Set the prefix under Company & engineer.',
+    'A new certificate shows DRAFT. The number is given when you press Mark completed, then it cannot be changed.',
+    'Press Mark completed before you print or send the customer their copy.',
+    'Numbers are never used twice, even if you delete a certificate.')));
   const syncHelp=card('Sync between devices',pad(list(
     'Changes sync by themselves when there is a signal. With no signal, carry on: they sync later.',
     'Leave the app open for a few seconds after finishing, so it can send your work.',

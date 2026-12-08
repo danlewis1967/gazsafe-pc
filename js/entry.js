@@ -9,7 +9,9 @@ const pairs=a=>a.map(o=>Array.isArray(o)?o:[o,o]);
 let view=null; /* {els: name -> [updaters]} for the open certificate */
 
 /* ---------- values ---------- */
+const isNumberBox=n=>!!n&&numberBoxes(live.meta).includes(n);
 function setVal(name,v){
+  if(isNumberBox(name))return;
   const cert=live.cert;
   if(v===''||v==null||v===false)delete cert.vals[name];else cert.vals[name]=v;
   (view.els.get(name)||[]).forEach(fn=>fn());
@@ -122,6 +124,7 @@ function textInput(o){
   inp.dataset.f=(o.names||[o.n]).join('|');
   const get=()=>o.get?o.get():val(o.n);
   inp.value=get();
+  if(isNumberBox(o.n)){inp.readOnly=true;inp.title='The certificate number is given when you press Mark completed';}
   inp.oninput=()=>o.set?o.set(inp.value):setVal(o.n,inp.value);
   (o.names||[o.n]).forEach(n=>watch(n,()=>{if(document.activeElement!==inp)inp.value=get();}));
   inp.onblur=()=>{if(o.pc){const f=fmtPostcode(inp.value);if(f!==inp.value){inp.value=f;inp.oninput();}}if(o.after)o.after(inp);touch();};
@@ -284,7 +287,7 @@ function buildPages(meta,editable){
           if(!tall){measure.font=(sig?'italic ':'')+'100px '+(sig?'Times New Roman, serif':'Helvetica, Arial, sans-serif');const w=measure.measureText(text).width/100;while(s>3&&w*s>r[2]-3)s-=.4;}
           e.style.fontSize=size(s);};
         if(editable){
-          e=el(tall?'textarea':'input',tall?{}:{type:'text'});e.className='pf in';e.setAttribute('autocomplete','off');e.setAttribute('aria-label',f.l||f.n);e.dataset.n=f.n;
+          e=el(tall?'textarea':'input',tall?{}:{type:'text'});e.className='pf in';e.readOnly=isNumberBox(f.n);e.setAttribute('autocomplete','off');e.setAttribute('aria-label',f.l||f.n);e.dataset.n=f.n;
           paint=()=>{if(document.activeElement!==e)e.value=val(f.n);fit(e.value);};
           e.oninput=()=>{fit(e.value);setVal(f.n,e.value);};e.onblur=()=>touch();
           if(!tall)e.onkeydown=ev=>{if(ev.key==='Enter'&&!ev.ctrlKey&&!ev.metaKey){ev.preventDefault();const n=els[els.indexOf(e)+1];if(n)n.focus();}};
@@ -415,7 +418,7 @@ async function renderEntry(root,id){
   /* the same row of buttons goes at the top and, on Quick entry, again at the bottom */
   const statuses=[];
   const label=()=>{statuses.forEach(x=>{x.lastChild.textContent=cert.status==='completed'?'Mark as draft':'Mark completed';});headText();};
-  const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no,cert.customer_name||'(no customer yet)',cert.status==='completed'?'Completed':'Draft','saved automatically'].filter(Boolean).join(' · ');};
+  const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no||certLabel(cert)+', number given at Mark completed',cert.customer_name||'(no customer yet)',cert.status==='completed'?'Completed':'Draft','saved automatically'].filter(Boolean).join(' · ');};
   live.onSaved=headText;
   const actions=()=>{
     const status=btn('','primary',async()=>{
@@ -425,7 +428,14 @@ async function renderEntry(root,id){
         if(gaps.length&&!await confirmX('Still blank: '+gaps.join(' and ')+'. Mark as completed anyway?','Mark completed'))return;
         const left=openWarnings(cert,true);
         if(left.length&&!await confirmX(left.length+' warning'+(left.length===1?'':'s')+' not dealt with: '+left.slice(0,4).map(w=>(w.row?w.row+': ':'')+w.msg).join('  |  ')+(left.length>4?'  | and more':'')+'  Mark as completed anyway?','Mark completed'))return;}
-     cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
+     const finishing=cert.status!=='completed';
+     if(finishing&&!cert.cert_no){
+       if(!await needPrefix())return;
+       live.dirty=true;await saveCertNow();
+       try{await lockNumber(cert,meta);}catch(e){console.error(e);return toast('Could not number it: '+e.message,true);}
+       toast('Marked as completed. Certificate number '+cert.cert_no);render();return;
+     }
+     cert.status=finishing?'completed':'draft';live.dirty=true;await saveCertNow();label();toast(finishing?'Marked as completed':'Marked as draft');},'check');
     statuses.push(status);
     const bin=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');bin.setAttribute('aria-label','Delete this certificate');bin.title='Delete this certificate';
     return el('div',{class:'bar actions'},

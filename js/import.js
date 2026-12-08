@@ -207,8 +207,9 @@ function restoreBackup(data){
       const cmap=await merge('customers',chosen,replace?[]:customers,dupKey);
       const umap=await merge('users',data.users||[],replace?[]:users,u=>(u.full_name||'').toLowerCase());
       const hf=new Set(replace?[]:forms.map(f=>f.name));await bulkPut('forms',(data.forms||[]).filter(f=>!hf.has(f.name)).map(f=>({name:f.name,file:f.file||'',added:f.added||today(),bytes:b64ToU8(f.data)})));
-      {const ck=c=>[c.cert_no,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',wanted.filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
+      {const ck=c=>[c.cert_no||c.created,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',wanted.filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
       if(data.company&&(replace||!company.company_name)){const c={...emptyCo(),...data.company,id:1,logo:data.company.logo?b64ToU8(data.company.logo):null};await put('company',c);}
+      else if(data.company&&data.company.cert_prefix&&!company.cert_prefix)await put('company',{...company,cert_prefix:data.company.cert_prefix,id:1});
       await afterRestore(data);await loadAll();close();
       if(everyone.length&&!chosen.length)return blankStart();
       toast('Backup restored');render();};

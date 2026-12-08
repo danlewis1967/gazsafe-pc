@@ -5,10 +5,12 @@ const LEVEL={ID:'Immediately Dangerous (ID)',AR:'At Risk (AR)',UNSAFE:'Not safe 
 let warnState=null; /* for the open certificate: {cert, popped:Set, box} */
 let warnTimer=null,warnChanged=new Set();
 
+/* a notice is remembered by when it was made, as a draft has no number yet (older ones by number) */
+const isNotice=(c,ref)=>c.form_file===WN_FORM&&(c.created===ref||c.cert_no===ref);
 /* what has already been done about a warning, or null if it is still open */
 function warnDone(cert,w){
   const d=(cert.warn||{})[w.key];if(!d)return null;
-  if(d.notice&&!certs.some(c=>c.cert_no===d.notice&&c.form_file===WN_FORM))return null; /* that notice was deleted */
+  if(d.notice&&!certs.some(c=>isNotice(c,d.notice)))return null; /* that notice was deleted */
   return d;
 }
 function warnMark(w,what){const c=warnState.cert;c.warn={...(c.warn||{}),[w.key]:what};touch();warnDraw();}
@@ -30,8 +32,8 @@ function warnDraw(){
     el('b',{class:'lvl',text:w.level==='UNSAFE'?'ID / AR?':w.level}),el('span',{text:(w.row?w.row+': ':'')+w.msg}),
     el('span',{class:'bar tight'},w.level==='ADMIN'?btn('Go to the box','small',()=>warnGoto(w)):btn('What to do','small primary',()=>warnPopup(w)),
       w.level==='ADMIN'?btn('Ignore','small',()=>warnMark(w,{reason:'Ignored'})):null))));
-  done.forEach(w=>{const x=warnDone(cert,w),n=x.notice&&certs.find(c=>c.cert_no===x.notice&&c.form_file===WN_FORM);
-    d.append(el('div',{class:'warnrow done'},el('b',{class:'lvl',text:'✓'}),el('span',{text:(w.row?w.row+': ':'')+w.msg+' - '+(x.notice?'on Warning Notice '+x.notice:x.reason)}),
+  done.forEach(w=>{const x=warnDone(cert,w),n=x.notice&&certs.find(c=>isNotice(c,x.notice));
+    d.append(el('div',{class:'warnrow done'},el('b',{class:'lvl',text:'✓'}),el('span',{text:(w.row?w.row+': ':'')+w.msg+' - '+(x.notice?'on Warning Notice '+(n?certLabel(n):''):x.reason)}),
       el('span',{class:'bar tight'},n?btn('Open notice','small',()=>go('cert/'+n.id)):null,btn('Undo','small',()=>{const c={...cert.warn};delete c[w.key];cert.warn=c;touch();warnDraw();}))));});
   box.append(d);
 }
@@ -82,10 +84,10 @@ async function startWarningNotice(w,cls){
     await saveCertNow();
     const metas=await getMeta(),M=metas[WN_FORM],S=metas[src.form_file];
     if(!M||!forms.some(f=>f.file===WN_FORM)){toast('The blank Warning Notice is missing - restore it under Blank forms',true);return;}
-    let n=certs.find(c=>c.form_file===WN_FORM&&c.status!=='completed'&&c.from_cert===src.cert_no);
+    let n=certs.find(c=>c.form_file===WN_FORM&&c.status!=='completed'&&(c.from_ref===src.created||(!!src.cert_no&&c.from_cert===src.cert_no)));
     if(!n){
-      const id=await createCert({form:WN_FORM,cust:src.customer_id,eng:src.engineer_id,date:'',certNo:nextCertNo()});
-      n=certs.find(c=>c.id===id);n.from_cert=src.cert_no;n.customer_name=n.customer_name||src.customer_name;
+      const id=await createCert({form:WN_FORM,cust:src.customer_id,eng:src.engineer_id,date:''});
+      n=certs.find(c=>c.id===id);n.from_ref=src.created;n.customer_name=n.customer_name||src.customer_name;
       ['cus','job'].forEach(p=>{const a=S.auto[p],b=M.auto[p];if(!a||!b)return;
         ['name','co','pc','tel'].forEach(k=>{if(a[k]&&b[k]&&src.vals[a[k]])n.vals[b[k]]=src.vals[a[k]];});
         const lines=(a.a||[]).map(x=>src.vals[x]).filter(Boolean);
@@ -99,9 +101,9 @@ async function startWarningNotice(w,cls){
     const set=(k,v)=>{if(v)n.vals[k]=v;};
     set('u'+r+'_1',w.loc);set('u'+r+'_2',w.app);set('u'+r+'_3',fault);set('u'+r+'_4',cls);set(cls==='ID'?'c_1':'c_2',true);
     n.updated=new Date().toISOString();await put('certs',n);
-    src.warn={...(src.warn||{}),[w.key]:{notice:n.cert_no,cls}};src.updated=n.updated;await put('certs',src);
+    src.warn={...(src.warn||{}),[w.key]:{notice:n.created,cls}};src.updated=n.updated;await put('certs',src);
     await loadAll();
-    toast('Warning Notice '+n.cert_no+' started. Tick what you actually did. Press Back to return.');
+    toast('Warning Notice started. Tick what you actually did. Press Back to return.');
     go('cert/'+n.id);
   }catch(e){console.error(e);toast('Could not start the notice: '+e.message,true);}
 }

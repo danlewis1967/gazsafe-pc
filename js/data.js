@@ -2,14 +2,53 @@
 /* Certificates, numbering, due dates, backups and saving into your chosen folder. */
 
 /* ---------- certificate numbers ----------
-   This app adds a letter (2026-P0001), so its numbers never clash with plain ones such as 2026-0001. */
+   PREFIX + this device's letter + 6 digits, e.g. PLUMBP-000001. The letter stops two devices giving out the
+   same number with no signal. A number is given only at Mark completed, and never changes after that. */
 let settings={letter:'P',used:{}};
 async function loadSettings(){settings=Object.assign({letter:'P',used:{}},await kvGet('settings')||{});}
 const saveSettings=()=>kvSet('settings',settings);
-function highest(prefix){const re=new RegExp('^'+prefix+'(\\d+)$');let mx=settings.used[prefix]||0;certs.forEach(c=>{const m=re.exec(c.cert_no||'');if(m)mx=Math.max(mx,+m[1]);});return mx;}
-function nextCertNo(){const p=new Date().getFullYear()+'-'+settings.letter;return p+pad(highest(p)+1,4);}
+const cleanPrefix=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10);
+const numberPrefix=prefix=>(cleanPrefix(prefix===undefined?company.cert_prefix:prefix)||'GS')+settings.letter;
+const seqNo=(full,n)=>full+'-'+pad(n,6);
+function highest(full,list,used){const re=new RegExp('^'+full+'-(\\d{6})(?!\\d)');let mx=used[full]||0;list.forEach(c=>{const m=re.exec(c.cert_no||'');if(m)mx=Math.max(mx,+m[1]);});return mx;}
+const nextCertNo=prefix=>{const f=numberPrefix(prefix);return seqNo(f,highest(f,certs,settings.used)+1);};
 /* remember numbers already given out, so deleting a certificate never lets its number be used twice */
-async function noteNumber(no){const m=/^(\d{4}-[A-Z])(\d+)$/.exec(no||'');if(!m)return;if((settings.used[m[1]]||0)<+m[2]){settings.used[m[1]]=+m[2];await saveSettings();}}
+async function noteNumber(no){const m=/^([A-Z0-9]{2,11})-(\d{6})(?!\d)/.exec(no||'');if(!m)return;if((settings.used[m[1]]||0)<+m[2]){settings.used[m[1]]=+m[2];await saveSettings();}}
+const certLabel=c=>c.cert_no||('DRAFT'+(c.copy?' (copy)':''));
+const numberBoxes=meta=>[meta.auto.cert,...(meta.auto.cert2||[])].filter(Boolean);
+/* Reads the count, adds one and saves the certificate in ONE database transaction. The database runs these
+   one at a time (even from two open windows), so a number cannot be given out twice. */
+async function lockNumber(cert,meta){
+  const db=await dbp,before={...cert};let st=null;
+  await new Promise((res,rej)=>{
+    const t=db.transaction(['certs','kv'],'readwrite'),store=t.objectStore('certs'),kv=t.objectStore('kv');
+    let failed=null;
+    const read=kv.get('settings');
+    read.onsuccess=()=>{
+      const all=store.getAll();
+      all.onsuccess=()=>{
+        st=Object.assign({letter:'P',used:{}},read.result||{});
+        const saved=all.result.find(x=>x.id===cert.id);
+        if(saved&&saved.cert_no){Object.assign(cert,{cert_no:saved.cert_no,cert_prefix:saved.cert_prefix,cert_seq:saved.cert_seq});}
+        else{
+          const full=(cleanPrefix(company.cert_prefix)||'GS')+st.letter,n=highest(full,all.result,st.used)+1;
+          if(n>999999){failed=new Error('this prefix has used all its numbers. Choose a new prefix.');t.abort();return;}
+          Object.assign(cert,{cert_no:seqNo(full,n),cert_prefix:full,cert_seq:n});
+          st.used[full]=n;kv.put(st,'settings');
+        }
+        numberBoxes(meta).forEach(b=>cert.vals[b]=cert.cert_no);
+        cert.status='completed';cert.updated=new Date().toISOString();delete cert.copy;
+        store.put(cert);
+      };
+    };
+    t.oncomplete=()=>res();
+    /* nothing was saved, so the certificate on screen keeps no number either */
+    t.onerror=t.onabort=()=>{Object.keys(cert).forEach(k=>{if(!(k in before))delete cert[k];});Object.assign(cert,before);rej(failed||t.error);};
+  });
+  settings=st;changed();
+  const i=certs.findIndex(x=>x.id===cert.id);if(i>=0)certs[i]=cert;
+  if(window.onCertSaved)window.onCertSaved(cert);
+}
 
 /* ---------- due dates ---------- */
 function dueInfo(c){
@@ -42,13 +81,13 @@ function previousCert(custId,formFile){return certs.filter(x=>x.customer_id===cu
 async function createCert(o){
   const meta=(await getMeta())[o.form];if(!meta)throw new Error('that form cannot be filled in the app');
   const f=forms.find(x=>x.file===o.form),c=customers.find(x=>x.id===o.cust),eng=users.find(u=>u.id===o.eng)||null;
-  const vals=autofill(meta,c,eng,company,o.date,o.certNo);
+  const vals=autofill(meta,c,eng,company,o.date,o.certNo||'DRAFT');
   if(o.from){
     (meta.auto.carry||[]).forEach(n=>{if(o.from.vals&&o.from.vals[n]!==undefined)vals[n]=o.from.vals[n];});
     if(!c){const A=meta.auto,names=[];[A.cus,A.job].forEach(p=>{if(p)names.push(p.name,p.co,p.pc,p.tel,p.ll,...(p.a||[]));});names.forEach(n=>{if(n&&o.from.vals[n])vals[n]=o.from.vals[n];});}
   }
   const now=new Date().toISOString();
-  const rec={autoCust:!!(c||o.newCust),form_file:o.form,form_name:f?f.name:meta.name,customer_id:c?c.id:null,customer_name:c?c.name:(o.from&&o.from.customer_name)||'',engineer_id:o.eng,cert_no:o.certNo,date:o.date||today(),undated:!o.date&&!!meta.auto.date,status:'draft',next_due:'',vals,created:now,updated:now,renewed_from:o.from?o.from.id:null};
+  const rec={autoCust:!!(c||o.newCust),form_file:o.form,form_name:f?f.name:meta.name,customer_id:c?c.id:null,customer_name:c?c.name:(o.from&&o.from.customer_name)||'',engineer_id:o.eng,cert_no:o.certNo||'',date:o.date||today(),undated:!o.date&&!!meta.auto.date,status:'draft',next_due:'',vals,created:now,updated:now,renewed_from:o.from?o.from.id:null};
   rec.id=await put('certs',rec);await noteNumber(o.certNo);await loadAll();return rec.id;
 }
 
@@ -75,7 +114,9 @@ function saveCertNow(){
     const A=meta.auto;
     if(A.next_due)cert.next_due=parseD(cert.vals[A.next_due]);
     const dn=A.date?parseD(cert.vals[A.date]):'';if(dn)cert.date=dn;if(A.date)cert.undated=!dn;
-    if(A.cert&&cert.vals[A.cert])cert.cert_no=cert.vals[A.cert];
+    /* the number box is the app's job: it shows DRAFT, then the locked number */
+    if(!cert.cert_no&&A.cert&&cert.vals[A.cert]&&cert.vals[A.cert]!=='DRAFT')cert.cert_no=cert.vals[A.cert];
+    numberBoxes(meta).forEach(b=>cert.vals[b]=cert.cert_no||'DRAFT');
     await put('certs',cert);await noteNumber(cert.cert_no);
     const i=certs.findIndex(x=>x.id===cert.id);if(i>=0)certs[i]=cert;
     if(window.onCertSaved)window.onCertSaved(cert);
@@ -108,7 +149,7 @@ function customerFolder(cert){
   return safeName(twin?name+' '+(c.postcode||c.id):name,'No customer');
 }
 function pdfName(c){
-  const base=x=>[x.form_name,x.customer_name,x.cert_no].filter(Boolean).join(' - ');
+  const base=x=>[x.form_name,x.customer_name,certLabel(x)].filter(Boolean).join(' - ');
   const clash=certs.some(x=>x.id!==c.id&&base(x)===base(c));
   return safeName(base(c)+(clash?' ('+c.id+')':''),'Certificate')+'.pdf';
 }
