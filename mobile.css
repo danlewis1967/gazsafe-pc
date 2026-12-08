@@ -93,7 +93,6 @@ html.mobile .sheet .bar.end .btn{flex:1 1 auto}
 html.mobile .sheet table:not(.data){display:block;overflow-x:auto}
 html.mobile .bigpages{max-height:55vh;overflow:auto;margin-bottom:10px;border:1px solid var(--line)}
 html.mobile .bigpages .pages{width:220%}
-html.mobile .sheet label.ink{margin:8px 0}
 html.mobile #toast{bottom:calc(80px + env(safe-area-inset-bottom,0px));width:max-content;max-width:92%}
 html.mobile .notice{flex-wrap:wrap;justify-content:flex-start;gap:8px}
 html.mobile .notice>span:not(.ic){flex:1;min-width:0}

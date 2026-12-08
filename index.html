@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The browser itself is told to block any connection to anywhere but this app's own files -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; frame-src blob:; worker-src 'self'; object-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<!-- The browser itself is told to block any connection except to this app's own files and its sync service -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://gazsafe-sync.pulse-shift.workers.dev; frame-src blob:; worker-src 'self'; object-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1E3A55">
@@ -24,12 +24,17 @@
 <noscript>GazSafe PC needs JavaScript.</noscript>
 <script src="version.js"></script>
 <script src="js/core.js"></script>
+<script src="js/log.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/sign.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/import.js"></script>
 <script src="js/data.js"></script>
 <script src="js/entry.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/warnings.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/beta.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

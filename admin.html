@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://gazsafe-sync.pulse-shift.workers.dev; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>GazSafe beta: admin</title>
+<style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;padding:14px;max-width:900px;margin-inline:auto;color:#14202B}
+h1{font-size:20px}h2{font-size:16px;margin-top:22px}
+input,button{font:inherit;padding:9px 12px;border-radius:7px;border:1px solid #9AA8B5}
+button{background:#fff;cursor:pointer}button.main{background:#1E3A55;color:#fff;border-color:#1E3A55}
+.box{border:1px solid #C9D2DA;border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.muted{color:#546473;font-size:13px}
+pre{white-space:pre-wrap;font-size:12px;background:#F2F4F6;padding:8px;border-radius:6px}
+#msg{background:#FCEFD2;padding:8px 10px;border-radius:6px}#msg:empty{display:none}
+</style>
+</head>
+<body>
+<h1>GazSafe beta: admin</h1>
+<form id="in" class="row"><input id="key" type="password" autocomplete="current-password" placeholder="Admin key" aria-label="Admin key" size="36"><button class="main">Open</button></form>
+<p id="msg" role="status"></p>
+<div id="out"></div>
+<script src="js/admin.js"></script>
+</body>
+</html>

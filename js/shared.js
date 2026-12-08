@@ -60,17 +60,6 @@ async function shadeBlank(bytes,file){
     const pdf=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true});addShade(pdf,meta);return await pdf.save();
   }catch(e){console.warn('shading',e);return bytes;}
 }
-/* annotation flags: 192 = read only and locked, shows on screen only; add 4 and it prints too */
-const saveInk=()=>ls.get('saveInk')!=='0';
-const inkFlag=()=>saveInk()?192:196;
-async function setShadePrinting(bytes){
-  await loadScript('lib/pdf-lib.min.js');const{PDFDocument,PDFName,PDFDict,PDFNumber}=PDFLib;
-  const pdf=await PDFDocument.load(bytes,{ignoreEncryption:true});let found=false;
-  for(const page of pdf.getPages()){const list=page.node.Annots();if(!list)continue;
-    for(let i=0;i<list.size();i++){const a=list.lookupMaybe(i,PDFDict);
-      if(a&&a.get(PDFName.of('Subtype'))===PDFName.of('Watermark')){a.set(PDFName.of('F'),PDFNumber.of(inkFlag()));found=true;}}}
-  return found?await pdf.save({updateFieldAppearances:false}):bytes;
-}
 function addShade(pdf,meta){
   if(!meta||!meta.shade)return;
   const{PDFName}=PDFLib,ctx=pdf.context,n=v=>+v.toFixed(2),tones=['0.93 0.965 0.95 rg','0.85 0.925 0.905 rg'];
@@ -82,7 +71,7 @@ function addShade(pdf,meta){
       {Type:'XObject',Subtype:'Form',BBox:box,Group:{S:'Transparency',I:true},Resources:{}}));
     const outer=ctx.register(ctx.stream('/Mult gs /Tint Do',{Type:'XObject',Subtype:'Form',BBox:box,
       Resources:{ExtGState:{Mult:{Type:'ExtGState',BM:'Multiply'}},XObject:{Tint:inner}}}));
-    const annot=ctx.register(ctx.obj({Type:'Annot',Subtype:'Watermark',Rect:box,F:inkFlag(),AP:{N:outer}}));
+    const annot=ctx.register(ctx.obj({Type:'Annot',Subtype:'Watermark',Rect:box,F:192 /* read only, locked, and no Print flag: screen only */,AP:{N:outer}}));
     let list=page.node.Annots();if(!list){list=ctx.obj([]);page.node.set(PDFName.of('Annots'),list);}
     list.insert(0,annot);
   });

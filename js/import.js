@@ -25,11 +25,12 @@ function confirmImport(list,label,extras){
     let cb=null;
     if(extras&&extras.summary){cb=el('input',{type:'checkbox'});cb.checked=true;sh.append(el('label',{class:'chk'},cb,extras.summary));}
     const bar=el('div',{class:'bar'});
-    bar.append(btn('Import '+fresh.length,'',async()=>{
+    bar.append(btn('Import '+fresh.length,'primary',async e=>{
+      e.currentTarget.disabled=true;
       if(fresh.length)await bulkPut('customers',fresh.map(c=>({...blankCust(),...c})));
       if(extras&&cb&&cb.checked)await extras.apply();
       await loadAll();close();toast(fresh.length+' customer(s) imported');render();}));
-    bar.append(btn('Cancel','sec',close));sh.append(bar);
+    bar.append(btn('Cancel','',close));sh.append(bar);
     if(!fresh.length&&!(extras&&extras.summary))bar.firstChild.disabled=true;
   });
 }
@@ -69,7 +70,7 @@ function csvFlow(text){
       const sample=(body.find(r=>(r[i]||'').trim())||[])[i]||'';
       t.append(el('tr',{},el('td',{},el('b',{text:h||'(no heading)'}),el('div',{class:'muted',text:sample.slice(0,40)})),el('td',{},s)));});
     sh.append(t);
-    sh.append(el('div',{class:'bar'},btn('Continue','',()=>{const m=sels.map(s=>s.value);close();confirmImport(csvToCustomers(body,m),'CSV file');}),btn('Cancel','sec',close)));
+    sh.append(el('div',{class:'bar'},btn('Continue','',()=>{const m=sels.map(s=>s.value);close();confirmImport(csvToCustomers(body,m),'CSV file');}),btn('Cancel','',close)));
   });
 }
 function csvToCustomers(rows,map){
@@ -142,7 +143,8 @@ async function importEasyInvoice(zipBytes){
 async function applyBusiness(co){
   const c={...company,id:1};
   ['company_name','address','postcode','phone','email'].forEach(k=>{if(!c[k]&&co[k])c[k]=co[k];});
-  if((!c.logo||!c.logo.length)&&co.logo&&co.logo.length){c.logo=co.logo;c.logo_mime=co.logo[0]===0x89?'image/png':'image/jpeg';}
+  if((!c.logo||!c.logo.length)&&co.logo&&co.logo.length){const mime=co.logo[0]===0x89?'image/png':'image/jpeg';
+    try{const s=await shrinkLogo(co.logo,mime);c.logo=s.logo;c.logo_mime=s.mime;}catch(e){console.warn('logo',e);}}
   await put('company',c);
   if(co.engineer&&!users.some(u=>u.full_name.toLowerCase()===co.engineer.toLowerCase()))
     await put('users',{full_name:co.engineer,job_title:'Gas Safe registered engineer',gas_safe_id_card_no:'',id_card_expiry:'',qualifications:'',phone:co.mobile||co.phone,email:co.email,address:co.address,postcode:co.postcode,is_default:users.length?0:1,active:1});
@@ -158,7 +160,7 @@ function restoreBackup(data){
   if(data.app!=='GazSafe Forms'&&data.app!=='CUSTOMERS'){toast('That is not a GazSafe backup file',true);return;}
   sheet('Restore backup',(sh,close)=>{
     sh.append(el('div',{class:'kv',text:'Backup from '+new Date(data.exported).toLocaleString('en-GB')}),el('div',{class:'kv',text:(data.customers||[]).length+' customers, '+(data.users||[]).length+' engineer(s), '+(data.forms||[]).length+' forms'}));
-    const doIt=async replace=>{
+    const run=async replace=>{
       const strip=o=>{const{id,...r}=o;return r;};
       if(replace)for(const s of['customers','users','forms','certs'])await clearStore(s);
       /* records get new numbers on this device, so remember old -> new to keep certificates linked */
@@ -170,10 +172,13 @@ function restoreBackup(data){
       {const ck=c=>[c.cert_no,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',(data.certs||[]).filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
       if(data.company&&(replace||!company.company_name)){const c={...emptyCo(),...data.company,id:1,logo:data.company.logo?b64ToU8(data.company.logo):null};await put('company',c);}
       await afterRestore(data);await loadAll();close();toast('Backup restored');render();};
+    let busy=false;
+    const doIt=async replace=>{if(busy)return;busy=true;
+      try{await run(replace);}catch(e){console.error(e);busy=false;toast('Could not restore: '+e.message,true);}};
     sh.append(el('div',{class:'bar',style:'flex-direction:column;align-items:stretch'},
       btn('Add to what is on this computer (skip duplicates)','',()=>doIt(false)),
-      btn('Replace everything on this computer','red',async()=>{if(await confirmX('This deletes what is on this computer now and uses the backup instead.','Replace',true))doIt(true);}),
-      btn('Cancel','sec',close)));
+      btn('Replace everything on this computer','danger',async()=>{if(await confirmX('This deletes what is on this computer now and uses the backup instead.'+(signedIn()?' Because sync is on, your other devices will be changed to match.':''),'Replace',true))doIt(true);}),
+      btn('Cancel','',close)));
   });
 }
 

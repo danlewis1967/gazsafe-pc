@@ -14,6 +14,7 @@ function setVal(name,v){
   if(v===''||v==null||v===false)delete cert.vals[name];else cert.vals[name]=v;
   (view.els.get(name)||[]).forEach(fn=>fn());
   touch();
+  warnLater(name);
 }
 const watch=(name,fn)=>{(view.els.get(name)||view.els.set(name,[]).get(name)).push(fn);};
 const val=n=>live.cert.vals[n]||'';
@@ -421,7 +422,9 @@ async function renderEntry(root,id){
       if(cert.status!=='completed'){const A=meta.auto,gaps=[];
         if(A.date&&!parseD(cert.vals[A.date]))gaps.push('the date');
         if(A.next_due&&!parseD(cert.vals[A.next_due]))gaps.push('the next due date (without it there is no reminder)');
-        if(gaps.length&&!await confirmX('Still blank: '+gaps.join(' and ')+'. Mark as completed anyway?','Mark completed'))return;}
+        if(gaps.length&&!await confirmX('Still blank: '+gaps.join(' and ')+'. Mark as completed anyway?','Mark completed'))return;
+        const left=openWarnings(cert,true);
+        if(left.length&&!await confirmX(left.length+' warning'+(left.length===1?'':'s')+' not dealt with: '+left.slice(0,4).map(w=>(w.row?w.row+': ':'')+w.msg).join('  |  ')+(left.length>4?'  | and more':'')+'  Mark as completed anyway?','Mark completed'))return;}
      cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
     statuses.push(status);
     const bin=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');bin.setAttribute('aria-label','Delete this certificate');bin.title='Delete this certificate';
@@ -433,6 +436,7 @@ async function renderEntry(root,id){
   const head=el('header',{class:'pagehead entry'},el('div',{},title,sub),actions());
   label();
   root.append(head);
+  warnAttach(cert,head);
   const dl=(i,values)=>{const d=el('datalist',{id:i});[...new Set(values)].forEach(v=>d.append(el('option',{value:v})));root.append(d);};
   const used=k=>certs.flatMap(c=>Object.entries(c.vals||{}).filter(([n])=>n.endsWith('.'+k)).map(([,v])=>v)).filter(v=>typeof v==='string'&&v);
   dl('dl_loc',LOCS.concat(used('location')));dl('dl_type',TYPES.concat(used('type')));dl('dl_make',used('make').sort());

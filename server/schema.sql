@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS invites(code TEXT PRIMARY KEY, places INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, name TEXT, business TEXT, gas_safe_no TEXT, salt TEXT, pass_hash TEXT, created TEXT, terms TEXT, invite TEXT);
+CREATE TABLE IF NOT EXISTS devices(token_hash TEXT PRIMARY KEY, account INTEGER NOT NULL, label TEXT, letter TEXT, created TEXT, last_seen TEXT, version TEXT);
+CREATE TABLE IF NOT EXISTS records(seq INTEGER PRIMARY KEY AUTOINCREMENT, account INTEGER NOT NULL, type TEXT NOT NULL, uid TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, data TEXT, device TEXT, at TEXT, UNIQUE(account,type,uid));
+CREATE INDEX IF NOT EXISTS records_pull ON records(account,seq);
+CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, account INTEGER, type TEXT, uid TEXT, deleted INTEGER, data TEXT, saved TEXT);
+CREATE INDEX IF NOT EXISTS history_rec ON history(account,type,uid);
+CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, account INTEGER, kind TEXT, message TEXT, detail TEXT, version TEXT, platform TEXT);
+CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY, n INTEGER, since INTEGER);

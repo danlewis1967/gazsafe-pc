@@ -183,20 +183,14 @@ function sharePdfSheet(bytes,title,picture){
   const name=/\.pdf$/i.test(title)?title:title+'.pdf';
   sheet(title,(sh,close)=>{
     if(picture)sh.append(el('div',{class:'bigpages'},picture));
-    let ready=bytes;
-    const ink=el('input',{type:'checkbox'});ink.checked=saveInk();
-    const make=async()=>{try{ready=await setShadePrinting(bytes);}catch(e){console.warn('shading',e);ready=bytes;}};
-    ink.onchange=()=>{ls.set('saveInk',ink.checked?'1':'0');make();};
-    make();
     const share=async()=>{
-      const blob=new Blob([ready],{type:'application/pdf'});
+      const blob=new Blob([bytes],{type:'application/pdf'});
       try{const file=new File([blob],name,{type:'application/pdf'});
         if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return;}
       }catch(e){if(e.name==='AbortError')return;console.warn('share',e);}
       download(blob,name);toast('PDF downloaded');
     };
-    sh.append(el('label',{class:'ink'},ink,' Print without shading (saves ink)'),
-      el('div',{class:'bar end'},btn('Close','',close),btn('Share, save or print','primary',share,'print')));
+    sh.append(el('div',{class:'bar end'},btn('Close','',close),btn('Share, save or print','primary',share,'print')));
   },true);
 }
 /* a picture of the filled form, for any certificate */
@@ -210,13 +204,10 @@ function showPdf(bytes,title,printNow){
   sheet(title,(sh,close)=>{
     const fr=el('iframe',{title});sh.append(fr);
     const print=()=>{try{fr.contentWindow.focus();fr.contentWindow.print();}catch(e){window.open(url,'_blank');}};
-    const ink=el('input',{type:'checkbox'});ink.checked=saveInk();
-    const show=async()=>{let b=bytes;try{b=await setShadePrinting(bytes);}catch(e){console.warn('shading',e);}fr.src=make(b);};
-    ink.onchange=()=>{ls.set('saveInk',ink.checked?'1':'0');fr.onload=null;show();};
-    sh.append(el('div',{class:'bar end'},el('label',{class:'ink'},ink,' Print without shading (saves ink)'),btn('Close','',close),btn('Print','primary',print,'print')));
+    sh.append(el('div',{class:'bar end'},btn('Close','',close),btn('Print','primary',print,'print')));
     sh.parentNode._closed=()=>setTimeout(()=>URL.revokeObjectURL(url),1000);
     if(printNow)fr.onload=()=>{fr.onload=null;setTimeout(print,500);};
-    show();
+    fr.src=make(bytes);
   },true);
 }
 async function viewPdf(cert,printNow){try{const b=await pdfBytes(cert);if(isMobile()){const meta=(await getMeta())[cert.form_file];sharePdfSheet(b,pdfName(cert),meta?certPicture(cert,meta):null);}else showPdf(b,pdfName(cert),printNow);}catch(e){console.error(e);toast('Could not make the PDF: '+e.message,true);}}

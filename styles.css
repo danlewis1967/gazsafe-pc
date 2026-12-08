@@ -179,8 +179,6 @@ button.pf{cursor:pointer;background:rgba(80,140,230,.10)}
 .notice{display:flex;align-items:center;gap:12px;background:#FFF6DF;border:1px solid #D9B25A;border-radius:10px;padding:12px 16px;margin-bottom:14px}.notice span{flex:1;font-weight:600}
 .block{display:block}.sheet label.f{display:block;margin-bottom:10px}.sheet label.f input,.sheet label.f textarea{width:100%;box-sizing:border-box}
 
-label.ink{display:flex;align-items:center;gap:8px;margin-right:auto;cursor:pointer}
-label.ink input{width:18px;height:18px}
 
 /* signing on screen */
 canvas.signpad{display:block;width:100%;aspect-ratio:1000/320;border:2px dashed var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
@@ -190,3 +188,24 @@ canvas.signpad{display:block;width:100%;aspect-ratio:1000/320;border:2px dashed 
 .pf.tap{padding:0;min-height:0;display:flex;align-items:center;justify-content:center;line-height:1;z-index:2}
 [hidden]{display:none!important}
 .bar.due{margin:0;flex-wrap:wrap}.bar.due input{width:11em}
+
+/* beta test: first-start notice */
+.gate{position:fixed;inset:0;z-index:200;background:rgba(15,30,45,.92);display:flex;align-items:center;justify-content:center;padding:12px}
+.gatebox{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:640px;max-height:100%;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}
+.gatebox h1,.gatebox p{margin:0}
+.terms{overflow:auto;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:4px 14px}
+.terms h2{font-size:15px;margin:12px 0 4px}.terms ul{margin:0 0 8px;padding-left:18px}.terms li{margin-bottom:5px}
+label.chk.big{font-size:16px;font-weight:600;min-height:44px;display:flex;align-items:center;gap:10px}label.chk.big input{width:22px;height:22px}
+form.pad label.f{display:block;margin-bottom:10px}form.pad label.f input,#report{width:100%;box-sizing:border-box}
+.beta{font-weight:700;letter-spacing:.04em}
+
+/* result warnings */
+.warnbox{margin:0 0 14px;border:2px solid #7a5b00;border-radius:12px;background:#fff;color:#14202b}
+.warnbox summary{cursor:pointer;font-weight:700;padding:10px 14px}
+.warnrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #dfe4ea}
+.warnrow>span:nth-child(2){flex:1 1 240px}
+.warnrow .lvl{min-width:68px;text-align:center;border-radius:6px;padding:3px 6px;font-size:12.5px;background:#ffd84d;color:#14202b}
+.warnrow.ID .lvl{background:#b3141b;color:#fff}.warnrow.AR .lvl,.warnrow.UNSAFE .lvl{background:#a65300;color:#fff}
+.warnrow.ADMIN .lvl{background:#1d5fa8;color:#fff}.warnrow.done{opacity:.75}.warnrow.done .lvl{background:#dfe4ea}
+.sheet.warnsheet{border-top:10px solid #ffd84d}.sheet.warnsheet.ID{border-top-color:#b3141b}.sheet.warnsheet.AR,.sheet.warnsheet.UNSAFE{border-top-color:#a65300}
+.warnacts{display:flex;flex-direction:column;gap:8px;margin:12px 0}.warnacts .btn{justify-content:center;min-height:46px}

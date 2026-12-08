@@ -7,7 +7,7 @@ const MOD=IS_MAC?'⌘':'Ctrl';
 function el(tag,attrs,...kids){const e=document.createElement(tag);for(const k in(attrs||{})){if(attrs[k]==null)continue;if(k==='class')e.className=attrs[k];else if(k==='text')e.textContent=attrs[k];else e.setAttribute(k,attrs[k]);}for(const c of kids){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(c));}return e;}
 
 /* line icons (our own constants, never user text) */
-const ICONS={bell:'<path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/>',star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-.9.7-.9 1.4v.4"/><path d="M12 17h.01"/>',dash:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+const ICONS={sync:'<path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14 5l2-2"/><path d="M20 21v-5h-5"/>',bell:'<path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21h4"/>',star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-.9.7-.9 1.4v.4"/><path d="M12 17h.01"/>',dash:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
 users:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M16 4a4 4 0 0 1 0 8M18 15c2.5.7 4 2.7 4 6"/>',
 cert:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h5"/>',forms:'<rect x="8" y="3" width="13" height="15" rx="1"/><path d="M16 21H5a2 2 0 0 1-2-2V7"/>',
 co:'<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-7h6v7M3 21h18"/>',imp:'<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v4h16v-4"/>',
@@ -104,4 +104,15 @@ function confirmX(msg,ok,danger){return new Promise(res=>{let done=false;const c
   sh.parentNode._closed=()=>res(done);
 });});}
 function pickFile(accept,multiple){return new Promise(res=>{const i=el('input',{type:'file',class:'filepick'});if(accept)i.accept=accept;if(multiple)i.multiple=true;i.onchange=()=>{res([...i.files]);i.remove();};i.oncancel=()=>{res([]);i.remove();};document.body.append(i);i.click();});}
+/* a big logo picture is shrunk, so it can sync and the PDFs stay small */
+async function shrinkLogo(bytes,mime){
+  if(bytes.length<=300*1024)return{logo:bytes,mime};
+  const img=await createImageBitmap(new Blob([bytes],{type:mime}));
+  for(const side of[900,600,400]){
+    const k=Math.min(1,side/Math.max(img.width,img.height)),cv=el('canvas',{width:Math.max(1,Math.round(img.width*k)),height:Math.max(1,Math.round(img.height*k))});
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    const blob=await new Promise(r=>cv.toBlob(r,mime,0.9)),out=new Uint8Array(await blob.arrayBuffer());
+    if(out.length<=900*1024||side===400)return{logo:out,mime};
+  }
+}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
