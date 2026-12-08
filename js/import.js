@@ -15,24 +15,56 @@ async function importFlow(given){
 }
 const dupKey=c=>(c.name||'').toLowerCase().replace(/\s+/g,' ').trim()+'|'+(c.postcode||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function blankCust(){const c={};CUST_FIELDS.forEach(k=>c[k]='');c.active=1;c.date_added=today();return c;}
+/* a tick list of customers: everyone ticked to start, with Select all, Select none and a search box */
+function customerPicker(items,onChange){
+  const picked=new Set(items);
+  const count=el('b',{'aria-live':'polite'}),search=el('input',{type:'search',placeholder:'Search name or post code','aria-label':'Search the list'});
+  const rows=items.map(c=>{
+    const box=el('input',{type:'checkbox'});box.checked=true;
+    box.onchange=()=>{if(box.checked)picked.add(c);else picked.delete(c);changed();};
+    const node=el('label',{class:'pickrow'},box,el('span',{},el('b',{text:c.name||'(no name)'}),el('small',{text:[oneLine(c.address),c.postcode,c.phone].filter(Boolean).join(' · ')})));
+    return{c,box,node,hay:[c.name,c.company,c.address,c.postcode,c.phone].join(' ').toLowerCase()};
+  });
+  const shown=()=>rows.filter(r=>!r.node.classList.contains('hidden'));
+  const set=on=>()=>{shown().forEach(r=>{r.box.checked=on;if(on)picked.add(r.c);else picked.delete(r.c);});changed();};
+  const all=btn('Select all','',set(true)),none=btn('Select none','',set(false));
+  function changed(){count.textContent=picked.size+' of '+items.length+' selected';if(onChange)onChange(picked.size);}
+  search.oninput=()=>{const q=search.value.trim().toLowerCase();rows.forEach(r=>r.node.classList.toggle('hidden',!r.hay.includes(q)));
+    all.firstChild.textContent=q?'Select all shown':'Select all';none.firstChild.textContent=q?'Select none shown':'Select none';};
+  const node=el('div',{class:'picker'},el('div',{class:'bar'},all,none,count),items.length>6?search:null,el('div',{class:'picklist'},...rows.map(r=>r.node)));
+  changed();
+  return{node,picked:()=>items.filter(c=>picked.has(c))};
+}
+/* nothing ticked: say so. Customers already on this device are never removed by this. */
+async function blankStart(){
+  const had=customers.length;
+  await ask(had?'No customers selected':'Starting with a blank customer database',(sh,pick)=>sh.append(
+    el('p',{text:had?'No customers were imported. The '+had+' already here '+(had===1?'is':'are')+' kept.':'No customers were selected, so your customer list is empty. You can add customers as you go, or import again later.'}),
+    el('div',{class:'bar end'},btn('OK','primary',()=>pick('ok')))));
+  ls.set('welcomed','1');if(route().page==='dashboard')render();else go('dashboard');
+}
 function confirmImport(list,label,extras){
   list=list.filter(c=>c.name&&c.name.trim());
   const have=new Set(customers.map(dupKey)),seen=new Set(),fresh=[];let dup=0;
   list.forEach(c=>{const k=dupKey(c);if(have.has(k)||seen.has(k)){dup++;return;}seen.add(k);fresh.push(c);});
   sheet('Import from '+label,(sh,close)=>{
-    sh.append(el('div',{class:'kv',text:'Found '+list.length+' customer(s).'}),el('div',{class:'kv',text:fresh.length+' will be added.'}),el('div',{class:'kv',text:dup+' already here (same name and post code) - skipped.'}));
-    if(fresh.length)sh.append(el('div',{class:'preview-list'},el('table',{class:'data'},el('tbody',{},...fresh.map(c=>el('tr',{},el('td',{text:c.name}),el('td',{text:oneLine(c.address)}),el('td',{text:c.postcode||''}),el('td',{text:c.phone||''})))))));
+    sh.append(el('div',{class:'kv',text:'Found '+list.length+' customer(s).'}),el('div',{class:'kv',text:dup+' already here (same name and post code) - skipped.'}));
+    const go_=btn('Import','primary');
+    const picker=fresh.length?customerPicker(fresh,n=>go_.firstChild.textContent=n?'Import '+n+' selected':'Import none'):null;
+    if(picker)sh.append(el('p',{text:'Untick anyone you do not want, or press Select none and tick the ones you do.'}),picker.node);
     let cb=null;
     if(extras&&extras.summary){cb=el('input',{type:'checkbox'});cb.checked=true;sh.append(el('label',{class:'chk'},cb,extras.summary));}
-    const bar=el('div',{class:'bar'});
-    bar.append(btn('Import '+fresh.length,'primary',async e=>{
-      e.currentTarget.disabled=true;
-      if(fresh.length)await bulkPut('customers',fresh.map(c=>({...blankCust(),...c})));
+    go_.onclick=async()=>{
+      go_.disabled=true;
+      const chosen=picker?picker.picked():[];
+      if(chosen.length)await bulkPut('customers',chosen.map(c=>({...blankCust(),...c})));
       if(extras&&cb&&cb.checked)await extras.apply();
-      await loadAll();close();toast(fresh.length+' customer(s) imported');render();}));
-    bar.append(btn('Cancel','',close));sh.append(bar);
-    if(!fresh.length&&!(extras&&extras.summary))bar.firstChild.disabled=true;
-  });
+      await loadAll();close();
+      if(!chosen.length&&(fresh.length||!customers.length))return blankStart();
+      toast(chosen.length+' customer(s) imported');render();};
+    if(!picker){go_.firstChild.textContent=customers.length?'Import':'Continue';if(customers.length&&!(extras&&extras.summary))go_.disabled=true;}
+    sh.append(el('div',{class:'bar'},go_,btn('Cancel','',close)));
+  },true);
 }
 /* CSV */
 function parseCsv(text){
@@ -160,26 +192,35 @@ function restoreBackup(data){
   if(data.app!=='GazSafe Forms'&&data.app!=='CUSTOMERS'){toast('That is not a GazSafe backup file',true);return;}
   sheet('Restore backup',(sh,close)=>{
     sh.append(el('div',{class:'kv',text:'Backup from '+new Date(data.exported).toLocaleString('en-GB')}),el('div',{class:'kv',text:(data.customers||[]).length+' customers, '+(data.users||[]).length+' engineer(s), '+(data.forms||[]).length+' forms'}));
+    const everyone=data.customers||[],certNote=el('p',{class:'muted'});
+    const left=chosen=>{const keep=new Set(chosen),out=new Set(everyone.filter(c=>!keep.has(c)).map(c=>c.id));return c=>c.customer_id!=null&&out.has(c.customer_id);};
+    let picker=null;
+    const tell=()=>{if(!picker)return;const gone=(data.certs||[]).filter(left(picker.picked())).length;certNote.textContent=((data.certs||[]).length-gone)+' certificate(s) will be restored.'+(gone?' '+gone+' belonging to unticked customers will be left out.':'');};
+    if(everyone.length){picker=customerPicker(everyone,()=>tell());sh.append(el('p',{text:'Choose which customers to bring in. Engineer and company details come too.'}),picker.node,certNote);tell();}
     const run=async replace=>{
+      const chosen=picker?picker.picked():[],skip=left(chosen),wanted=(data.certs||[]).filter(c=>!skip(c));
       const strip=o=>{const{id,...r}=o;return r;};
       if(replace)for(const s of['customers','users','forms','certs'])await clearStore(s);
       /* records get new numbers on this device, so remember old -> new to keep certificates linked */
       const merge=async(store,items,existing,key)=>{const have=new Map(existing.map(x=>[key(x),x.id])),map=new Map();
         for(const it of items){const k=key(it);if(!have.has(k))have.set(k,await put(store,strip(it)));map.set(it.id,have.get(k));}return map;};
-      const cmap=await merge('customers',data.customers||[],replace?[]:customers,dupKey);
+      const cmap=await merge('customers',chosen,replace?[]:customers,dupKey);
       const umap=await merge('users',data.users||[],replace?[]:users,u=>(u.full_name||'').toLowerCase());
       const hf=new Set(replace?[]:forms.map(f=>f.name));await bulkPut('forms',(data.forms||[]).filter(f=>!hf.has(f.name)).map(f=>({name:f.name,file:f.file||'',added:f.added||today(),bytes:b64ToU8(f.data)})));
-      {const ck=c=>[c.cert_no,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',(data.certs||[]).filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
+      {const ck=c=>[c.cert_no,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',wanted.filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
       if(data.company&&(replace||!company.company_name)){const c={...emptyCo(),...data.company,id:1,logo:data.company.logo?b64ToU8(data.company.logo):null};await put('company',c);}
-      await afterRestore(data);await loadAll();close();toast('Backup restored');render();};
+      await afterRestore(data);await loadAll();close();
+      if(everyone.length&&!chosen.length)return blankStart();
+      toast('Backup restored');render();};
     let busy=false;
     const doIt=async replace=>{if(busy)return;busy=true;
       try{await run(replace);}catch(e){console.error(e);busy=false;toast('Could not restore: '+e.message,true);}};
     sh.append(el('div',{class:'bar',style:'flex-direction:column;align-items:stretch'},
       btn('Add to what is on this computer (skip duplicates)','',()=>doIt(false)),
-      btn('Replace everything on this computer','danger',async()=>{if(await confirmX('This deletes what is on this computer now and uses the backup instead.'+(signedIn()?' Because sync is on, your other devices will be changed to match.':''),'Replace',true))doIt(true);}),
+      btn('Replace everything on this computer','danger',async()=>{const missing=everyone.length-(picker?picker.picked().length:0);
+        if(await confirmX('This deletes what is on this computer now and uses the backup instead.'+(missing?' '+missing+' unticked customer(s) will not be brought in.':'')+(signedIn()?' Because sync is on, your other devices will be changed to match.':''),'Replace',true))doIt(true);}),
       btn('Cancel','',close)));
-  });
+  },true);
 }
 
 function csvEsc(s){return'"'+String(s==null?'':s).replace(/"/g,'""')+'"';}

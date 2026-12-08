@@ -216,3 +216,9 @@ form.pad label.f{display:block;margin-bottom:10px}form.pad label.f input,#report
 .whybtn{width:100%;justify-content:center;min-height:52px;font-weight:700;background:#FFF1CC;border:2px solid #B97800;color:#4A3000;margin-bottom:12px;white-space:normal}
 .whybox{background:#F4F6F9;border-radius:10px;padding:10px 14px;margin-bottom:12px}
 .sheet{max-height:92vh;overflow-y:auto}
+.picker{margin:8px 0}.picker .bar{align-items:center}.picker input[type=search]{width:100%;margin:8px 0}
+.picklist{max-height:38vh;overflow-y:auto;border:1px solid #CBD5DF;border-radius:10px}
+.pickrow{display:flex;gap:12px;align-items:center;padding:10px 12px;min-height:52px;border-bottom:1px solid #E5EAF0;cursor:pointer}
+.pickrow:last-child{border-bottom:0}.pickrow input{width:24px;height:24px;flex:none}.pickrow span{display:flex;flex-direction:column;min-width:0}.pickrow small{color:#556;overflow-wrap:anywhere}
+.pickrow.hidden{display:none!important}
+.sheet .bar .btn{max-width:100%;min-width:0;white-space:normal;height:auto}

@@ -534,7 +534,7 @@ function renderHelp(root){
   const why=card('Why install it, not just bookmark it?',pad(whyList(),whyNote(),isInstalled()?el('p',{class:'kv'},el('b',{text:'You are using the installed app.'})):el('div',{class:'bar'},btn('How to install on this device','primary',installSheet))));
   const start=card('Getting started',pad(steps(
     'Company & engineer: add your details and logo. They are filled in on every form.',
-    'Import & backup: bring in customers from a GazSafe backup, EasyInvoice, a spreadsheet (CSV) or a vCard. You see a preview first.',
+    'Import & backup: bring in customers from a GazSafe backup, EasyInvoice, a spreadsheet (CSV) or a vCard. You see the list first: tick the customers you want, or use Select all or Select none.',
     'Import & backup, Choose folder: make a new folder, such as GazSafe inside Documents, pick it, and allow the browser to save changes.',
     'New certificate: pick a form and a customer, fill it in, then Save PDF or Print.',
     'Signatures: on a touch screen, tap Sign on screen and sign with a finger or pen. Or type a name instead.',
