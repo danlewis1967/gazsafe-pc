@@ -531,6 +531,7 @@ function renderHelp(root){
     'The Dashboard has a switch for Mobile version or Desktop version.',
     'In a certificate, the form preview stays at the top and follows the box you are in. Hide takes it away.',
     'View PDF, Print and Save PDF open a screen with Share, save or print.')));
+  const why=card('Why install it, not just bookmark it?',pad(whyList(),whyNote(),isInstalled()?el('p',{class:'kv'},el('b',{text:'You are using the installed app.'})):el('div',{class:'bar'},btn('How to install on this device','primary',installSheet))));
   const start=card('Getting started',pad(steps(
     'Company & engineer: add your details and logo. They are filled in on every form.',
     'Import & backup: bring in customers from a GazSafe backup, EasyInvoice, a spreadsheet (CSV) or a vCard. You see a preview first.',
@@ -563,7 +564,7 @@ function renderHelp(root){
     'Works offline: open it once with the internet on first.',
     'Check for a new version under Import & backup, Check for app update.')),
     pad(el('p',{class:'muted',text:'Version '+APP_VERSION+' ('+APP_BUILT+')'})));
-  root.append(el('div',{class:'split even'},el('div',{class:'stack'},phone,syncHelp,browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
+  root.append(el('div',{class:'split even'},el('div',{class:'stack'},why,phone,syncHelp,browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
 }
 
 /* ---------- start up, updates, offline ---------- */

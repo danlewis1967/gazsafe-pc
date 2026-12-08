@@ -73,10 +73,22 @@ function ask(title,build){
     build(sh,a=>{answer=a;close();});
   });});
 }
+/* used on the install sheet and in Help */
+const WHY_INSTALL=[
+  ['Your records are safer','On an iPhone, or in Safari on a Mac, the browser can delete what a website has saved if you do not visit it for 7 days of using Safari. A bookmark does not stop that. The installed app is not cleared this way.'],
+  ['One tap to open','It has its own icon on your Home Screen, Dock or desktop.'],
+  ['More room','It opens in its own window, with no address bar or tabs in the way.'],
+  ['Fewer mistakes','You will not close it with your other tabs, or open it in a private window where nothing is kept.'],
+  ['Still free','No app store. It updates itself, and works with no signal.']];
+const whyList=()=>el('ul',{class:'steps'},...WHY_INSTALL.map(([h,t])=>el('li',{},el('b',{text:h+'. '}),t)));
+const whyNote=()=>el('p',{class:'muted',text:'A bookmark only saves the web address. Take care: deleting the installed icon can delete the records in it, so keep sync on or download a backup.'});
 function installSheet(){
   const a=installAdvice();
   return ask(a.title,(sh,pick)=>{
-    sh.append(el('ol',{class:'steps'},...a.steps.map(t=>el('li',{text:t}))));
+    const why=el('div',{class:'whybox hidden',id:'why'},whyList(),whyNote());
+    const ask_=btn('Why install it, not just bookmark it?','whybtn',()=>{const shut=why.classList.toggle('hidden');ask_.setAttribute('aria-expanded',!shut);});
+    ask_.setAttribute('aria-expanded','false');ask_.setAttribute('aria-controls','why');
+    sh.append(ask_,why,el('ol',{class:'steps'},...a.steps.map(t=>el('li',{text:t}))));
     if(a.own)sh.append(el('p',{class:'warn',text:'The new icon starts empty. Open it, choose "I already have an account", sign in once more and sync.'}));
     sh.append(el('div',{class:'bar end'},
       installEvent?btn('Install now','primary',async()=>{const e=installEvent;installEvent=null;e.prompt();try{await e.userChoice;}catch(x){}pick('done');}):null,

@@ -213,3 +213,6 @@ form.pad label.f{display:block;margin-bottom:10px}form.pad label.f input,#report
 /* the two sign-in choices: big and easy to tap */
 .authpick{display:flex;flex-direction:column;gap:12px}
 .authpick .btn{justify-content:center;min-height:56px;font-size:1.1rem;width:100%}
+.whybtn{width:100%;justify-content:center;min-height:52px;font-weight:700;background:#FFF1CC;border:2px solid #B97800;color:#4A3000;margin-bottom:12px;white-space:normal}
+.whybox{background:#F4F6F9;border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.sheet{max-height:92vh;overflow-y:auto}
