@@ -218,7 +218,7 @@ function grid(meta,sec,box,added){
   if(sec.noun==='Appliance'){
     const car=meta.auto.carry||[];
     const lv=car.length&&!rows.some(rowHas)?certs.filter(c=>c.id!==cert.id&&c.form_file===cert.form_file&&c.customer_id&&c.customer_id===cert.customer_id&&c.vals&&car.some(n=>c.vals[n])).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0]:null;
-    if(lv)bar.append(btn('Use appliances from last visit ('+fmtD(lv.date)+')','small primary',()=>{car.forEach(n=>{if(lv.vals[n])setVal(n,lv.vals[n]);});toast("Copied. Now enter this visit's checks.");redraw();},'renew'));
+    if(lv)bar.append(btn('Use appliances from last visit'+(lv.undated?'':' ('+fmtD(lv.date)+')'),'small primary',()=>{car.forEach(n=>{if(lv.vals[n])setVal(n,lv.vals[n]);});toast("Copied. Now enter this visit's checks.");redraw();},'renew'));
   }
   bar.append(el('span',{class:'muted',text:'Up to '+rows.length+' on this form'}));
   box.append(bar);
@@ -254,10 +254,11 @@ function dateControl(it){
   const check=i=>i.classList.toggle('err',!!i.value&&!parseD(i.value));
   if(it.k==='date'){
     let before=parseD(val(it.n));
-    return textInput({n:it.n,label:'Date',after:i=>{check(i);const now=parseD(i.value);if(A.next_due&&before&&now&&parseD(val(A.next_due))===addMonths(before,12))setVal(A.next_due,fmtD(addMonths(now,12)));before=now||before;}});
+    const field=textInput({n:it.n,label:'Date',after:i=>{check(i);const now=parseD(i.value);if(A.next_due&&before&&now&&parseD(val(A.next_due))===addMonths(before,12))setVal(A.next_due,fmtD(addMonths(now,12)));before=now||before;}});
+    return el('div',{class:'bar due'},field,btn('Today','',()=>setVal(it.n,fmtD(today()))));
   }
   const box=el('div',{class:'bar due'},textInput({n:it.n,label:'Next due before',after:check}));
-  [12,6].forEach(m=>box.append(btn('+'+m+' months','',()=>setVal(it.n,fmtD(addMonths((A.date&&parseD(val(A.date)))||live.cert.date||today(),m))))));
+  [12,6].forEach(m=>box.append(btn('+'+m+' months','',()=>{const from=A.date?parseD(val(A.date)):today();if(!from){toast('Enter the date first, then this counts on from it',true);return;}setVal(it.n,fmtD(addMonths(from,m)));})));
   return box;
 }
 
@@ -416,7 +417,12 @@ async function renderEntry(root,id){
   const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no,cert.customer_name||'(no customer yet)',cert.status==='completed'?'Completed':'Draft','saved automatically'].filter(Boolean).join(' · ');};
   live.onSaved=headText;
   const actions=()=>{
-    const status=btn('','primary',async()=>{cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
+    const status=btn('','primary',async()=>{
+      if(cert.status!=='completed'){const A=meta.auto,gaps=[];
+        if(A.date&&!parseD(cert.vals[A.date]))gaps.push('the date');
+        if(A.next_due&&!parseD(cert.vals[A.next_due]))gaps.push('the next due date (without it there is no reminder)');
+        if(gaps.length&&!await confirmX('Still blank: '+gaps.join(' and ')+'. Mark as completed anyway?','Mark completed'))return;}
+     cert.status=cert.status==='completed'?'draft':'completed';live.dirty=true;await saveCertNow();label();toast(cert.status==='completed'?'Marked as completed':'Marked as draft');},'check');
     statuses.push(status);
     const bin=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');bin.setAttribute('aria-label','Delete this certificate');bin.title='Delete this certificate';
     return el('div',{class:'bar actions'},

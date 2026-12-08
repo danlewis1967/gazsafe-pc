@@ -24,6 +24,8 @@ const pad=(n,l)=>String(n).padStart(l,'0');
 const isoLocal=d=>d.getFullYear()+'-'+pad(d.getMonth()+1,2)+'-'+pad(d.getDate(),2);
 const today=()=>isoLocal(new Date());
 const fmtD=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||'');return m?m[3]+'/'+m[2]+'/'+m[1]:'';};
+/* a certificate's date as shown in lists: nothing is claimed until a date is on the form */
+const certDate=c=>c.undated?'Not dated':fmtD(c.date);
 const parseD=t=>{const m=/^\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\s*$/.exec(t||'');if(!m)return'';let y=+m[3];if(y<100)y+=2000;const mo=+m[2],d=+m[1];if(mo<1||mo>12||d<1||d>31)return'';return y+'-'+pad(mo,2)+'-'+pad(d,2);};
 function addMonths(iso,n){const[y,m,d]=iso.split('-').map(Number);const last=new Date(Date.UTC(y,m-1+n+1,0)).getUTCDate();const t=new Date(Date.UTC(y,m-1+n,Math.min(d,last)));return t.getUTCFullYear()+'-'+pad(t.getUTCMonth()+1,2)+'-'+pad(t.getUTCDate(),2);}
 const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';

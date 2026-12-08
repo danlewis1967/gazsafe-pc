@@ -51,6 +51,7 @@ async function render(){
   if(page!=='cert'&&live){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();await saveCertNow();live=null;await loadAll();}
   if(seq!==rendering)return;
   const name=page==='cert'?'certificate':page;
+  if(page!=='forms')formsView=null;
   renderSide(name);banner();root.className=name;
   if(page==='cert')return renderEntry(root,+id);
   root.textContent='';
@@ -91,7 +92,7 @@ function table(key,cols,rows,opts){
 
 /* ---------- starting a certificate ---------- */
 function newCertificate(o){
-  o=o||{};const w={form:o.form||null,cust:o.cust||null,newCust:!!o.newCust,from:o.from||null,eng:null,date:today(),certNo:nextCertNo(),useFrom:true};
+  o=o||{};const w={form:o.form||null,cust:o.cust||null,newCust:!!o.newCust,from:o.from||null,all:false,eng:null,date:'',certNo:nextCertNo(),useFrom:true};
   w.eng=w.from&&users.some(u=>u.id===w.from.engineer_id)?w.from.engineer_id:(defaultEngineer()||{}).id||null;
   const renew=!!o.from;
   getMeta().then(meta=>{
@@ -100,10 +101,13 @@ function newCertificate(o){
       const draw=()=>{
         body.textContent='';
         if(!w.form){
-          body.append(el('p',{class:'muted',text:'Step 1: choose a form.'}));
+          const fill=forms.filter(f=>meta[f.file]),favs=favForms(),mine=fill.filter(f=>favs.includes(formKey(f)));
+          const short=mine.length>0&&mine.length<fill.length,list=short&&!w.all?mine:fill;
+          body.append(el('p',{class:'muted',text:'Step 1: choose a form.'+(!mine.length?' Tip: star the forms you use under Blank forms and only those will show here.':short&&!w.all?' Showing your favourites.':'')}));
           const g=el('div',{class:'picklist cols'});
-          forms.filter(f=>meta[f.file]).forEach(f=>{const b=el('button',{type:'button'},icon('file'),el('span',{text:f.name}));b.onclick=()=>{w.form=f.file;draw();};g.append(b);});
-          body.append(g,el('div',{class:'bar end'},btn('Cancel','',close)));g.firstChild&&g.firstChild.focus();return;
+          list.forEach(f=>{const b=el('button',{type:'button'},icon(short&&w.all&&mine.includes(f)?'star':'file'),el('span',{text:f.name}));b.onclick=()=>{w.form=f.file;draw();};g.append(b);});
+          const more=short?btn(w.all?'Show favourites only':'Show all forms ('+fill.length+')','showall',()=>{w.all=!w.all;draw();body.querySelector('.showall').focus();},w.all?'star':'forms'):null;
+          body.append(g,el('div',{class:'bar end'},more,btn('Cancel','',close)));g.firstChild&&g.firstChild.focus();return;
         }
         if(!w.cust&&!w.newCust&&!renew){
           body.append(el('p',{class:'muted',text:'Step 2: choose the customer.'}));
@@ -120,13 +124,13 @@ function newCertificate(o){
         const f=forms.find(x=>x.file===w.form),c=customers.find(x=>x.id===w.cust);
         if(!renew&&w.cust)w.from=previousCert(w.cust,w.form);
         const sel=el('select',{id:'w_eng'});users.forEach(u=>sel.append(el('option',{value:u.id,text:u.full_name})));if(!users.length)sel.append(el('option',{value:'',text:'(no engineer set up)'}));sel.value=w.eng==null?'':String(w.eng);sel.onchange=()=>w.eng=sel.value?+sel.value:null;
-        const dt=el('input',{type:'date',value:w.date,id:'w_date'});dt.onchange=()=>w.date=dt.value||today();
+        const dt=el('input',{type:'date',value:w.date,id:'w_date'});dt.onchange=()=>w.date=dt.value;
         const cn=el('input',{type:'text',value:w.certNo,id:'w_no',autocomplete:'off'});cn.oninput=()=>w.certNo=cn.value.trim();
         body.append(el('div',{class:'kv'},el('b',{text:'Form: '}),f?f.name:w.form),el('div',{class:'kv'},el('b',{text:'Customer: '}),c?c.name:w.newCust?'New customer - type the details on the form':(w.from&&w.from.customer_name)||'(none)'));
-        body.append(el('div',{class:'fields three'},labelled('Engineer',sel),labelled('Date',dt),labelled('Certificate number',cn)));
+        body.append(el('div',{class:'fields three'},labelled('Engineer',sel),labelled('Date (can be added later)',dt),labelled('Certificate number',cn)));
         if(w.from&&(meta[w.form].auto.carry||[]).length){
           const cb=el('input',{type:'checkbox'});cb.checked=w.useFrom;cb.onchange=()=>w.useFrom=cb.checked;
-          body.append(el('label',{class:'chk'},cb,'Carry across the appliances from '+fmtD(w.from.date)+' (readings and results start blank)'));
+          body.append(el('label',{class:'chk'},cb,'Carry across the appliances from '+(w.from.undated?'last time':certDate(w.from))+' (readings and results start blank)'));
         }else if(w.from)body.append(el('p',{class:'muted',text:'Your details and the customer are filled in. This form starts with its other boxes blank.'}));
         if(!users.length)body.append(el('p',{class:'warn',text:'Add your engineer details under Company & engineer so they fill in by themselves.'}));
         const make=btn(renew?'Create renewed certificate':'Create certificate','primary',async()=>{
@@ -273,7 +277,7 @@ function renderReminders(root){
     canNote&&Notification.permission!=='granted'?btn('Turn on pop-up notices','',async()=>{if(await Notification.requestPermission()==='granted'){ls.del('notified');notifyDue();toast('Pop-up notices are on');}else toast('Pop-ups were not allowed by the browser',true);render();},'bell'):null));
   root.append(card(null,table('remind',[
     {h:'Customer',v:d=>d.customer_name||'',c:d=>el('span',{},el('b',{text:d.customer_name}),el('small',{class:'muted block',text:custOf(d).email||'No email address'}))},
-    {h:'For',v:d=>d.form_name,c:d=>d.form_name},{h:'Last issued',v:d=>d.date||'',c:d=>fmtD(d.date),cls:'nw'},
+    {h:'For',v:d=>d.form_name,c:d=>d.form_name},{h:'Last issued',v:d=>d.date||'',c:d=>certDate(d),cls:'nw'},
     {h:'Due',v:d=>d.next_due,c:d=>badge(dueInfo(d)),cls:'nw'},
     {h:'Reminder',v:d=>remindedOn(d),c:d=>remindedOn(d)?el('span',{},'Prepared '+fmtD(remindedOn(d))+' ',Object.assign(el('button',{type:'button',class:'link',text:'Undo'}),{onclick:async()=>{await markReminded(d,false);render();}})):'Not yet',cls:'nw'},
     {h:'',c:d=>el('span',{class:'bar tight'},custOf(d).email?btn('Email customer','small primary',()=>reminderSheet(d)):btn('Add email','small',()=>{editing=d.customer_id;go('customers/'+d.customer_id);}),btn('Email me','small',()=>reminderSheet(d,true))),cls:'act'}
@@ -299,7 +303,7 @@ function renderCustomers(root,id){
   const alone=isMobile()&&(id==='new'||sel);
   if(!alone)root.append(header('Customers',active+' active',searchBox('Search name, address, postcode, phone',custQ,v=>{custQ=v;draw();}),btn('Import','',()=>importFlow(),'imp'),btn('Add customer','primary',()=>go('customers/new'),'plus')));
   const lastFor=new Map(),dueFor=new Map();
-  certs.forEach(c=>{if(c.customer_id&&(c.date||'')>(lastFor.get(c.customer_id)||''))lastFor.set(c.customer_id,c.date);});
+  certs.forEach(c=>{if(c.customer_id&&!c.undated&&(c.date||'')>(lastFor.get(c.customer_id)||''))lastFor.set(c.customer_id,c.date);});
   dueList().forEach(c=>{if(c.customer_id&&!dueFor.has(c.customer_id))dueFor.set(c.customer_id,c);});
   const draw=()=>{
     const t=custQ.trim().toLowerCase();
@@ -324,7 +328,7 @@ function customerDetail(c){
   const kv=(k,v)=>v?el('div',{class:'dl'},el('span',{text:k}),el('span',{text:v})):null;
   const hist=el('div',{class:'rows'});
   const mine=certs.filter(x=>x.customer_id===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  mine.forEach(x=>hist.append(el('div',{},el('span',{},el('b',{text:x.form_name}),el('small',{text:[x.cert_no,fmtD(x.date),x.status==='completed'?'Completed':'Draft'].filter(Boolean).join(' · ')})),el('span',{class:'bar tight'},btn('Open','small',()=>go('cert/'+x.id)),btn('Renew','small',()=>renewCert(x))))));
+  mine.forEach(x=>hist.append(el('div',{},el('span',{},el('b',{text:x.form_name}),el('small',{text:[x.cert_no,certDate(x),x.status==='completed'?'Completed':'Draft'].filter(Boolean).join(' · ')})),el('span',{class:'bar tight'},btn('Open','small',()=>go('cert/'+x.id)),btn('Renew','small',()=>renewCert(x))))));
   if(!mine.length)hist.append(el('p',{class:'muted',text:'No certificates yet.'}));
   const mail=c.email?el('a',{class:'btn small',href:'mailto:'+c.email,text:'Email'}):null;
   return el('section',{class:'card pad detail'},
@@ -374,7 +378,7 @@ function renderCertificates(root){
     list.append(card(null,el('div',{class:'cardhead'},el('h2',{text:'All certificates'}),chipsRow([['all','All'],['draft','Drafts'],['completed','Completed']],certFilter,k=>{certFilter=k;draw();})),
       table('certs',[
         {h:'Cert. no.',v:c=>c.cert_no||'',c:c=>el('b',{text:c.cert_no||''}),cls:'nw'},{h:'Customer',v:c=>c.customer_name||'',c:c=>c.customer_name||'(no customer)'},
-        {h:'Form',v:c=>c.form_name||'',c:c=>c.form_name||''},{h:'Date',v:c=>c.date||'',c:c=>fmtD(c.date),cls:'nw'},
+        {h:'Form',v:c=>c.form_name||'',c:c=>c.form_name||''},{h:'Date',v:c=>c.date||'',c:c=>certDate(c),cls:'nw'},
         {h:'Next due',v:c=>c.next_due||'9999',c:c=>fmtD(c.next_due)||'—',cls:'nw'},{h:'Status',v:c=>c.status||'',c:c=>el('span',{class:'badge '+(c.status==='completed'?'ok':'draft'),text:c.status==='completed'?'Completed':'Draft'}),cls:'nw'},
         {h:'',cls:'act',c:c=>el('span',{class:'bar tight'},btn('Renew','small',()=>renewCert(c),'renew'),btn('PDF','small',()=>viewPdf(c),'file'),btn('','small icon',async()=>{if(await deleteCert(c))render();},'trash'))}
       ],rows,{sort:3,dir:-1,open:c=>go('cert/'+c.id),empty:certs.length?'No matches':'No certificates yet'})));
@@ -387,17 +391,20 @@ function renderCertificates(root){
 /* favourite blank forms: a choice about this screen, so it is kept beside the app, not in the records */
 const formKey=f=>f.file||'added:'+f.name;
 function favForms(){try{const x=JSON.parse(ls.get('fav')||'[]');return Array.isArray(x)?x:[];}catch(e){return[];}}
+let formsView=null; /* null: open on favourites if there are any */
 function renderForms(root){
   root.append(header('Blank forms','Your logo and company name are printed on every filled form.',
-    btn('Add a PDF form','',async()=>{const fs=await pickFile('application/pdf',true);for(const f of fs)await put('forms',{name:f.name.replace(/\.pdf$/i,'').replace(/[-_]/g,' '),file:'',bytes:new Uint8Array(await f.arrayBuffer()),added:today()});if(fs.length){await loadAll();render();toast(fs.length+' form(s) added');}},'plus'),
+    btn('Add a PDF form','',async()=>{const fs=await pickFile('application/pdf',true);for(const f of fs)await put('forms',{name:f.name.replace(/\.pdf$/i,'').replace(/[-_]/g,' '),file:'',bytes:new Uint8Array(await f.arrayBuffer()),added:today()});if(fs.length){formsView='all';await loadAll();render();toast(fs.length+' form(s) added');}},'plus'),
     btn('Restore the built-in forms','',async()=>{const n=await seedForms();render();toast(n?n+' form(s) restored':'All built-in forms are already here');})));
   const holder=el('div',{class:'stack'});root.append(holder);
   getMeta().then(meta=>{
     const draw=focusKey=>{
       const favs=favForms(),isFav=f=>favs.includes(formKey(f));
-      const favOnly=ls.get('formView')==='fav',count=forms.filter(isFav).length;
+      const count=forms.filter(isFav).length;
+      if(!formsView)formsView=count?'fav':'all';
+      const favOnly=formsView==='fav';
       const rows=favOnly?forms.filter(isFav):forms;
-      const show=v=>{ls.set('formView',v);draw();const on=holder.querySelector('.chip.on');if(on)on.focus();};
+      const show=v=>{formsView=v;draw();const on=holder.querySelector('.chip.on');if(on)on.focus();};
       const star=f=>{
         const on=isFav(f),b=el('button',{type:'button',class:'fav'+(on?' on':''),'data-fav':formKey(f),'aria-pressed':on,'aria-label':'Favourite: '+f.name,
           title:on?'Remove from favourites':'Add to favourites'},icon('star',16),el('span',{text:on?'Favourite':'Add'}));
@@ -412,7 +419,7 @@ function renderForms(root){
       holder.textContent='';
       holder.append(el('div',{class:'bar favbar'},
         chipsRow([['all','All forms ('+forms.length+')'],['fav','Favourites only ('+count+')']],favOnly?'fav':'all',show),
-        el('span',{class:'muted',text:favOnly?'Other forms are hidden, not deleted. Choose All forms to see them.':'Click the star beside the forms you use, then choose Favourites only.'})));
+        el('span',{class:'muted',text:favOnly?'Other forms are hidden, not deleted. Choose All forms to see them.':'Click the star beside the forms you use. This page and New certificate will then show just those.'})));
       holder.append(card(null,table('forms',[
         {h:'Favourite',v:f=>isFav(f)?0:1,c:star,cls:'nw'},
         {h:'Form',v:f=>f.name,c:f=>el('b',{text:f.name})},{h:'Size',v:f=>f.bytes.length,c:f=>fmtSize(f.bytes.length),cls:'nw'},
@@ -519,7 +526,7 @@ function renderHelp(root){
     'Import & backup, Choose folder: make a new folder, such as GazSafe inside Documents, pick it, and allow the browser to save changes.',
     'New certificate: pick a form and a customer, fill it in, then Save PDF or Print.',
     'Signatures: on a touch screen, tap Sign on screen and sign with a finger or pen. Or type a name instead.',
-    'Blank forms: star the forms you use, then choose Favourites only to hide the rest.')));
+    'Blank forms: star the forms you use. New certificate and Blank forms then show just those, with a button to show all.')));
   const remindHelp=card('Reminders',pad(list(
     'Reminders lists everyone who is due soon or overdue, 12 months from the last issue date.',
     'For work done before you used this app, add the Last issue date on the customer.',

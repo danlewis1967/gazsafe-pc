@@ -47,9 +47,8 @@ async function createCert(o){
     (meta.auto.carry||[]).forEach(n=>{if(o.from.vals&&o.from.vals[n]!==undefined)vals[n]=o.from.vals[n];});
     if(!c){const A=meta.auto,names=[];[A.cus,A.job].forEach(p=>{if(p)names.push(p.name,p.co,p.pc,p.tel,p.ll,...(p.a||[]));});names.forEach(n=>{if(n&&o.from.vals[n])vals[n]=o.from.vals[n];});}
   }
-  const nd=meta.auto.next_due;if(nd)vals[nd]=fmtD(addMonths(o.date,12));
   const now=new Date().toISOString();
-  const rec={autoCust:!!(c||o.newCust),form_file:o.form,form_name:f?f.name:meta.name,customer_id:c?c.id:null,customer_name:c?c.name:(o.from&&o.from.customer_name)||'',engineer_id:o.eng,cert_no:o.certNo,date:o.date,status:'draft',next_due:nd?addMonths(o.date,12):'',vals,created:now,updated:now,renewed_from:o.from?o.from.id:null};
+  const rec={autoCust:!!(c||o.newCust),form_file:o.form,form_name:f?f.name:meta.name,customer_id:c?c.id:null,customer_name:c?c.name:(o.from&&o.from.customer_name)||'',engineer_id:o.eng,cert_no:o.certNo,date:o.date||today(),undated:!o.date&&!!meta.auto.date,status:'draft',next_due:'',vals,created:now,updated:now,renewed_from:o.from?o.from.id:null};
   rec.id=await put('certs',rec);await noteNumber(o.certNo);await loadAll();return rec.id;
 }
 
@@ -75,7 +74,7 @@ function saveCertNow(){
     cert.updated=new Date().toISOString();
     const A=meta.auto;
     if(A.next_due)cert.next_due=parseD(cert.vals[A.next_due]);
-    const dn=A.date?parseD(cert.vals[A.date]):'';if(dn)cert.date=dn;
+    const dn=A.date?parseD(cert.vals[A.date]):'';if(dn)cert.date=dn;if(A.date)cert.undated=!dn;
     if(A.cert&&cert.vals[A.cert])cert.cert_no=cert.vals[A.cert];
     await put('certs',cert);await noteNumber(cert.cert_no);
     const i=certs.findIndex(x=>x.id===cert.id);if(i>=0)certs[i]=cert;
