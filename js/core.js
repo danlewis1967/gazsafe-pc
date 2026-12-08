@@ -67,7 +67,7 @@ async function getMeta(){if(metaCache)return metaCache;const r=await fetch('form
   /* the order Quick entry asks for things, form by form */
   try{const f=await fetch('forms/flow.json');if(f.ok){const flow=await f.json();Object.entries(metaCache).forEach(([k,m])=>{m.flow=flow[k];});}}catch(e){console.warn('order',e);}
   return metaCache;}
-const FORM_REV=3;/* raise this whenever a built-in blank form changes, so stored copies are replaced */
+const FORM_REV=4;/* raise this whenever a built-in blank form changes, so stored copies are replaced */
 async function seedForms(){
   const idx=await(await fetch('forms/index.json')).json();let added=0,changed=0;
   for(const f of idx){
