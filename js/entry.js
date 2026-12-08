@@ -118,6 +118,7 @@ function textInput(o){
   inp.setAttribute('autocomplete','off');inp.setAttribute('aria-label',o.label||'Notes');
   if(o.list)inp.setAttribute('list',o.list);
   if(o.n)inp.dataset.n=o.n;
+  inp.dataset.f=(o.names||[o.n]).join('|');
   const get=()=>o.get?o.get():val(o.n);
   inp.value=get();
   inp.oninput=()=>o.set?o.set(inp.value):setVal(o.n,inp.value);
@@ -128,18 +129,18 @@ function textInput(o){
 }
 function control(it){
   if(it.k==='pick'){
-    const box=el('div');
+    const box=el('div',{'data-f':it.n});
     const known=()=>!val(it.n)||it.opts.some(o=>o[0]===val(it.n));
     const typed=first=>{box.textContent='';const i=textInput({n:it.n,label:it.label});box.append(i);if(first){i.value=first;setVal(it.n,first);i.focus();}};
     if(known())box.append(group(it.label,it.opts.map(o=>o[1]),()=>it.opts.findIndex(o=>o[0]===val(it.n)),i=>setVal(it.n,i<0?'':it.opts[i][0]),[it.n],typed));
     else typed();
     return box;
   }
-  if(it.k==='choice')return group(it.label,it.opts.map(o=>o.label||'?'),()=>it.opts.findIndex(o=>live.cert.vals[o.n]),i=>{it.opts.forEach((o,j)=>setVal(o.n,j===i?(o.x?'X':true):''));},it.opts.map(o=>o.n));
+  if(it.k==='choice'){const row=group(it.label,it.opts.map(o=>o.label||'?'),()=>it.opts.findIndex(o=>live.cert.vals[o.n]),i=>{it.opts.forEach((o,j)=>setVal(o.n,j===i?(o.x?'X':true):''));},it.opts.map(o=>o.n));row.dataset.f=it.opts.map(o=>o.n).join('|');return row;}
   if(it.k==='check'){
-    const b=el('button',{type:'button',class:'tick','aria-label':it.label||'Tick'});
+    const b=el('button',{type:'button',class:'tick','aria-label':it.label||'Tick','data-f':it.n});
     const paint=()=>{const on=!!live.cert.vals[it.n];b.textContent=on?'✓':'';b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);};
-    b.onclick=()=>setVal(it.n,live.cert.vals[it.n]?'':(it.x?'X':true));paint();watch(it.n,paint);return b;
+    b.onclick=()=>{setVal(it.n,live.cert.vals[it.n]?'':(it.x?'X':true));b.focus();};paint();watch(it.n,paint);return b;
   }
   if(it.k==='trio')return el('div',{class:'trio'},...it.names.map((n,i)=>textInput({n,label:it.label+', '+it.sub[i]})));
   if(it.k==='date'||it.k==='due')return dateControl(it);
@@ -147,7 +148,7 @@ function control(it){
 }
 /* a signature box: type a name, or on a touch screen sign with a finger or pen */
 function signControl(it){
-  const box=el('div',{class:'signbox'}),who=/received|customer/i.test(it.label)?'Customer signature':'Engineer signature';
+  const box=el('div',{class:'signbox','data-f':it.n}),who=/received|customer/i.test(it.label)?'Customer signature':'Engineer signature';
   const open=()=>signPad(who,v=>setVal(it.n,v));
   let drawn=null,input=null;
   const paint=()=>{
@@ -319,6 +320,70 @@ function drawLogo(page,pg){
   if(url){const im=new Image();im.onload=()=>draw(im.naturalWidth/im.naturalHeight);im.src=url;}else draw(0);
 }
 
+/* show where the box you are in sits on the preview: ring it and fade the rest of the page */
+const SVGNS='http://www.w3.org/2000/svg';
+const svgEl=(tag,at)=>{const e=document.createElementNS(SVGNS,tag);for(const k in at)e.setAttribute(k,at[k]);return e;};
+/* boxes that sit together (Yes / No / N/A, lines of an address) get one ring */
+function joinBoxes(list){
+  const out=list.map(r=>[r[0]-2,r[1]-2,r[0]+r[2]+2,r[1]+r[3]+2]);
+  for(let i=0;i<out.length;i++)for(let j=i+1;j<out.length;j++){
+    const a=out[i],b=out[j];
+    const sameRow=Math.abs(a[1]-b[1])<5&&Math.max(a[0],b[0])-Math.min(a[2],b[2])<45;
+    const stacked=Math.min(a[2],b[2])-Math.max(a[0],b[0])>10&&Math.max(a[1],b[1])-Math.min(a[3],b[3])<4;
+    if(sameRow||stacked){out[i]=[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];out.splice(j,1);j=i;}
+  }
+  return out;
+}
+function spotlight(area,meta,names){
+  area.querySelectorAll('svg.spot').forEach(e=>e.remove());
+  const want=new Set(names),found=meta.fields.filter(f=>want.has(f.n));
+  if(!found.length)return;
+  area.last=names;
+  let first=null,box=null,paper=null;
+  area.querySelectorAll('.fpage').forEach((page,pi)=>{
+    const pg=meta.pages[pi],boxes=joinBoxes(found.filter(f=>f.p===pi).map(f=>f.r));
+    const svg=svgEl('svg',{class:'spot',viewBox:'0 0 '+pg.w+' '+pg.h,preserveAspectRatio:'none','aria-hidden':'true'});
+    const at=b=>({x:b[0],y:b[1],width:b[2]-b[0],height:b[3]-b[1],rx:2});
+    const mask=svgEl('mask',{id:'spot'+pi,maskUnits:'userSpaceOnUse',x:0,y:0,width:pg.w,height:pg.h});
+    mask.append(svgEl('rect',{width:pg.w,height:pg.h,fill:'#fff'}),...boxes.map(b=>svgEl('rect',{...at(b),fill:'#000'})));
+    svg.append(mask,svgEl('rect',{width:pg.w,height:pg.h,fill:'#fff','fill-opacity':.5,mask:'url(#spot'+pi+')'}));
+    boxes.forEach(b=>{const ring=svgEl('rect',{...at(b),class:'ring'});svg.append(ring);if(!first){first=ring;box=b;paper=pg;}});
+    page.append(svg);
+  });
+  showBox(area,first,box,paper);
+}
+/* zoom the preview in on the ringed box (unless "Zoom to fit" is chosen) and bring it into view,
+   without moving the rest of the screen */
+function showBox(area,ring,box,paper){
+  const pages=area.querySelector('.pages'),fit=ls.get('prevfit')==='1';
+  /* about 1.5 screen dots per point of paper, but never so big that a wide box will not fit */
+  const z=fit?1:Math.max(1,Math.min(3.5,1.5*paper.w/area.clientWidth,.9*paper.w/(box[2]-box[0])));
+  pages.style.width=(z*100)+'%';
+  const r=ring.getBoundingClientRect(),v=area.getBoundingClientRect();
+  const seen=Math.min(v.bottom,window.innerHeight)-v.top;
+  if(!fit){area.scrollLeft+=r.left+r.width/2-v.left-area.clientWidth/2;area.scrollTop+=r.top+r.height/2-v.top-seen/2;}
+  else if(r.top<v.top+10||r.bottom>v.top+seen-10)area.scrollTop+=r.top-v.top-seen/3;
+}
+function zoomButton(area,meta){
+  const b=btn('','small',()=>{
+    ls.set('prevfit',ls.get('prevfit')==='1'?'0':'1');paint();
+    const ringed=!!area.querySelector('svg.spot');
+    if(ls.get('prevfit')==='1'){area.querySelector('.pages').style.width='100%';area.scrollLeft=0;}
+    if(area.last){spotlight(area,meta,area.last);if(!ringed)area.querySelectorAll('svg.spot').forEach(e=>e.remove());}
+  },'zoom');
+  const paint=()=>{b.lastChild.textContent=ls.get('prevfit')==='1'?'Zoom to box':'Zoom to fit';};
+  b.onmousedown=e=>e.preventDefault(); /* stay in the box you were filling in */
+  paint();return b;
+}
+function followFocus(formcol,preview,meta){
+  formcol.addEventListener('focusin',e=>{
+    let t=e.target.closest('[data-f]');
+    if(!t){const near=e.target.closest('.f,td,.checkrow');t=near&&near.querySelector('[data-f]');}
+    spotlight(preview,meta,t?t.dataset.f.split('|'):[]);
+  });
+  formcol.addEventListener('focusout',e=>{if(!formcol.contains(e.relatedTarget))spotlight(preview,meta,[]);});
+}
+
 /* ---------- the screen ---------- */
 const addedRows=new Map();
 async function renderEntry(root,id){
@@ -369,11 +434,13 @@ async function renderEntry(root,id){
       index.append(link);formcol.append(s);
     });
     formcol.append(el('p',{class:'muted',text:'Tab: next box. Enter: down. In a button row press the first letter (Y, N, P, F, A for N/A). Ctrl+Enter: next section. Ctrl+S: save PDF. Ctrl+P: print.'}));
-    const preview=el('aside',{class:'previewcol'},el('div',{class:'subhead'},el('h2',{text:'Live preview'}),btn('Enlarge','small',()=>sheet(cert.form_name,(sh,close)=>{
+    const area=el('div',{class:'previewscroll'},buildPages(meta,false));
+    const preview=el('aside',{class:'previewcol'},el('div',{class:'subhead'},el('h2',{text:'Live preview'}),el('div',{class:'bar tight'},zoomButton(area,meta),btn('Enlarge','small',()=>sheet(cert.form_name,(sh,close)=>{
       const keep=view.els;view.els=new Map();const big=buildPages(meta,false);view.els=keep;sh.append(el('div',{class:'bigpages'},big),el('div',{class:'bar end'},btn('Close','primary',close)));
-    },true),'zoom')),buildPages(meta,false),
+    },true),'zoom'))),area,
     el('p',{class:'muted',text:folder.dir?'Saves to: '+folder.dir.name+' / Certificates / '+customerFolder(cert):'No folder chosen: Save PDF goes to your Downloads folder.'}));
     root.append(el('div',{class:'entrysplit'},formcol,preview));
+    followFocus(formcol,area,meta);
   }
   if(keepY)window.scrollTo(0,keepY);
 }
