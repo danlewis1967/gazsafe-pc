@@ -1,0 +1,1 @@
+{"name":"GazSafe PC","short_name":"GazSafe PC","start_url":"./","scope":"./","display":"standalone","background_color":"#F4F6F9","theme_color":"#1E3A55","icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
