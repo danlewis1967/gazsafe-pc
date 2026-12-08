@@ -209,3 +209,7 @@ form.pad label.f{display:block;margin-bottom:10px}form.pad label.f input,#report
 .warnrow.ADMIN .lvl{background:#1d5fa8;color:#fff}.warnrow.done{opacity:.75}.warnrow.done .lvl{background:#dfe4ea}
 .sheet.warnsheet{border-top:10px solid #ffd84d}.sheet.warnsheet.ID{border-top-color:#b3141b}.sheet.warnsheet.AR,.sheet.warnsheet.UNSAFE{border-top-color:#a65300}
 .warnacts{display:flex;flex-direction:column;gap:8px;margin:12px 0}.warnacts .btn{justify-content:center;min-height:46px}
+
+/* the two sign-in choices: big and easy to tap */
+.authpick{display:flex;flex-direction:column;gap:12px}
+.authpick .btn{justify-content:center;min-height:56px;font-size:1.1rem;width:100%}

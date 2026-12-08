@@ -38,7 +38,7 @@ function renderSide(page){
 function banner(){
   const b=$('#banner');b.textContent='';let msg='',act=null;
   const last=ls.get('lastBackup'),old=!last||(Date.now()-new Date(last))>14*864e5;
-  if(!updateReady&&ls.get('signedOut')&&!signedIn()){msg='Sync is off: please sign in again.';act=btn('Sign in','primary',()=>go('sync'));}
+  if(!updateReady&&ls.get('signedOut')&&!signedIn()){msg='Sync is off: please sign in again.';act=btn('Sign in','primary',()=>{authView='in';if(route().page==='sync')render();else go('sync');});}
   else if(updateReady){msg='A new version has been downloaded.';act=btn('Reload now','primary',async()=>{await saveCertNow();location.reload();});}
   else if(folder.dir&&!folder.ok){msg='Saving to "'+folder.dir.name+'" is paused until you allow it.';act=btn('Allow saving','primary',reconnectFolder);}
   else if(!folder.dir&&folder.canUse&&!isMobile()&&(customers.length||certs.length)){msg='Choose a folder on this computer for your PDFs and automatic backups.';act=btn('Choose folder','primary',chooseFolder,'folder');}
@@ -53,6 +53,7 @@ async function render(){
   if(seq!==rendering)return;
   const name=page==='cert'?'certificate':page==='join'?'sync':page;
   if(page!=='forms')formsView=null;
+  if(name!=='sync')authView='';
   renderSide(name);banner();root.className=name;
   if(page==='cert')return renderEntry(root,+id);
   root.textContent='';
@@ -182,16 +183,21 @@ async function deleteCert(c){
 /* ---------- DASHBOARD ---------- */
 let dashFilter='all';
 /* first start: nothing in the app yet and no choice made */
-const needsWelcome=()=>!ls.get('welcomed')&&!customers.length&&!certs.length;
+const needsWelcome=()=>!ls.get('welcomed')&&!signedIn()&&!customers.length&&!certs.length;
+let welcomeAlone=false;
 function renderWelcome(root){
   const choice=(ic,title,text,button,cls,fn)=>el('section',{class:'card pad choice'},icon(ic,28),el('h2',{text:title}),el('p',{class:'muted',text}),btn(button,cls,fn));
-  root.append(el('div',{class:'welcome'},
-    el('h1',{text:'Welcome to GazSafe PC'}),el('p',{text:'How would you like to start? Your records are kept on this '+(isMobile()?'phone':'computer')+', and synced if you sign up.'}),layoutSwitch(),
-    el('p',{class:'muted'},'Works in Safari or Chrome. Install it first, then sign up inside the installed app. ',el('a',{href:'#/help',text:'Read the help'})),
+  const where='Your records are kept on this '+(isMobile()?'phone':'computer');
+  const top=[el('h1',{text:'Welcome to GazSafe PC'})];
+  if(!welcomeAlone&&!signedIn())root.append(el('div',{class:'welcome'},...top,
+    el('p',{text:where+'. An account keeps your phone and computer showing the same records.'}),layoutSwitch(),
+    el('section',{class:'card pad'},authButtons()),
+    el('p',{class:'muted'},btn('Use without an account for now','small',()=>{welcomeAlone=true;render();}),' ',el('a',{href:'#/help',text:'Read the help'}))));
+  else root.append(el('div',{class:'welcome'},...top,el('p',{text:'How would you like to start? '+where+'.'}),layoutSwitch(),
     el('div',{class:'choices'},
-      choice('sync','Join the test or sign in','Got an invite code, or already have an account? This keeps your phone and computer the same.','Set up sync','primary',()=>go('sync')),
-      choice('imp','Import now','Use a GazSafe backup file, an EasyInvoice backup, a CSV spreadsheet or a vCard. You see what is in it before anything is added.','Choose a file to import','',()=>importFlow()),
-      choice('users','Start with a blank address book','Add customers as you go. You can still import later, under Import & backup.','Start blank','',()=>{ls.set('welcomed','1');render();}))));
+      choice('imp','Import now','Use a GazSafe backup file, an EasyInvoice backup, a CSV spreadsheet or a vCard. You see what is in it before anything is added.','Choose a file to import','primary',()=>importFlow()),
+      choice('users','Start with a blank address book','Add customers as you go. You can still import later, under Import & backup.','Start blank','',()=>{ls.set('welcomed','1');render();})),
+    signedIn()?null:el('p',{},btn('Back','',()=>{welcomeAlone=false;render();}))));
 }
 function renderDashboard(root){
   if(needsWelcome())return renderWelcome(root);
@@ -521,7 +527,7 @@ function renderHelp(root){
   const phone=card('On a phone',pad(list(
     'iPhone, Safari: tap Share (you may need the ... button first), then Add to Home Screen.',
     'iPhone, Chrome: tap Share in the address bar, then Add to Home Screen.',
-    'Install first, then open the new icon and sign up there.',
+    'On an iPhone, or Safari on a Mac, the new icon starts empty. Open it and choose "I already have an account".',
     'The Dashboard has a switch for Mobile version or Desktop version.',
     'In a certificate, the form preview stays at the top and follows the box you are in. Hide takes it away.',
     'View PDF, Print and Save PDF open a screen with Share, save or print.')));

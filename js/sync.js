@@ -55,15 +55,15 @@ async function startSession(res,email){
 }
 async function syncForget(tell){
   if(tell&&signedIn())try{await api('/signout',{});}catch(e){}
-  ['token','email','since','lastSync'].forEach(k=>ls.del(k));await mapClear();setSyncStatus('');
+  ['token','email','since','lastSync','syncOff'].forEach(k=>ls.del(k));await mapClear();setSyncStatus('');
 }
 
 /* ---------- one round of syncing ---------- */
 let syncText='',syncBusy=false,syncTimer=null,syncAgain=false,needRender=false;
 function setSyncStatus(t){syncText=t;document.querySelectorAll('[data-syncstatus]').forEach(e=>e.textContent=t);}
-function scheduleSync(ms){if(!signedIn())return;clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,ms==null?3000:ms);}
+function scheduleSync(ms){if(!signedIn()||ls.get('syncOff'))return;clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,ms==null?3000:ms);}
 async function syncNow(){
-  if(!signedIn())return;
+  if(!signedIn()||ls.get('syncOff'))return;
   if(syncBusy){syncAgain=true;return;}
   if(!navigator.onLine){setSyncStatus('Offline: will sync later');return;}
   syncBusy=true;setSyncStatus('Syncing…');
@@ -221,5 +221,6 @@ function initSync(){
   document.addEventListener('visibilitychange',()=>{scheduleSync(document.hidden?0:500);});
   window.addEventListener('hashchange',()=>scheduleSync(800));
   setInterval(()=>{if(!document.hidden){redrawIfSafe();scheduleSync(0);}},60000);
+  if(signedIn()&&ls.get('syncOff'))setSyncStatus('Sync is off');
   scheduleSync(800);
 }
