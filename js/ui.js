@@ -274,7 +274,7 @@ function notifyDue(){
 
 /* ---------- CUSTOMERS ---------- */
 let custQ='',custShow='active';
-const CF=[['Customer / landlord',[['name','Name *'],['company','Company'],['contact_name','Contact / invoice name'],['address','Address','area'],['postcode','Postcode'],['phone','Phone','tel'],['email','Email','email']]],
+const CF=[['Customer / landlord',[['name','Name *'],['company','Company'],['contact_name','Contact / invoice name'],['address','Address','area'],['postcode','Postcode'],['phone','Phone','tel'],['email','Email','email'],['landlord_agent','Landlord / agent (if there is one)']]],
   ['Job address (if different)',[['job_name','Name'],['job_address','Address','area'],['job_postcode','Postcode'],['job_phone','Phone','tel']]],
   ['Account and notes',[['account_ref','Account ref.'],['notes','Notes','area'],['last_issue','Last issue date (if not made in this app)','date']]]];
 function renderCustomers(root,id){
@@ -287,7 +287,7 @@ function renderCustomers(root,id){
   dueList().forEach(c=>{if(c.customer_id&&!dueFor.has(c.customer_id))dueFor.set(c.customer_id,c);});
   const draw=()=>{
     const t=custQ.trim().toLowerCase();
-    const rows=customers.filter(c=>(custShow==='all'||(custShow==='archived'?c.active===0:c.active!==0))&&(!t||[c.name,c.company,c.contact_name,c.address,c.postcode,c.phone,c.email,c.account_ref,c.notes,c.job_address,c.job_postcode].join(' ').toLowerCase().includes(t)));
+    const rows=customers.filter(c=>(custShow==='all'||(custShow==='archived'?c.active===0:c.active!==0))&&(!t||[c.name,c.company,c.contact_name,c.address,c.postcode,c.phone,c.email,c.landlord_agent,c.account_ref,c.notes,c.job_address,c.job_postcode].join(' ').toLowerCase().includes(t)));
     list.textContent='';
     list.append(card(null,el('div',{class:'cardhead'},el('h2',{text:'Customer list'}),chipsRow([['active','Active ('+active+')'],['archived','Archived ('+(customers.length-active)+')'],['all','All']],custShow,k=>{custShow=k;draw();})),
       table('cust',[
@@ -313,7 +313,7 @@ function customerDetail(c){
   const mail=c.email?el('a',{class:'btn small',href:'mailto:'+c.email,text:'Email'}):null;
   return el('section',{class:'card pad detail'},
     el('div',{class:'detailhead'},el('h2',{text:c.name}),btn('','icon',()=>go('customers'),'x')),
-    kv('Company',c.company),kv('Contact',c.contact_name),kv('Address',[c.address,c.postcode].filter(Boolean).join('\n')),kv('Phone',c.phone),kv('Email',c.email),
+    kv('Company',c.company),kv('Contact',c.contact_name),kv('Address',[c.address,c.postcode].filter(Boolean).join('\n')),kv('Phone',c.phone),kv('Email',c.email),kv('Landlord / agent',c.landlord_agent),
     kv('Job address',c.job_address||c.job_postcode?[c.job_name,c.job_address,c.job_postcode,c.job_phone].filter(Boolean).join('\n'):'Same as above'),kv('Account ref.',c.account_ref),kv('Last issue date',fmtD(c.last_issue)),kv('Notes',c.notes),mail,
     el('div',{class:'bar'},btn('Create form for this customer','primary wide',()=>newCertificate({cust:c.id}),'plus')),
     el('div',{class:'bar'},btn('Edit','',()=>{editing=c.id;render();},'edit'),
@@ -497,6 +497,7 @@ function renderHelp(root){
     'Import & backup: bring in customers from a GazSafe backup, EasyInvoice, a spreadsheet (CSV) or a vCard. You see a preview first.',
     'Import & backup, Choose folder: make a new folder, such as GazSafe inside Documents, pick it, and allow the browser to save changes.',
     'New certificate: pick a form and a customer, fill it in, then Save PDF or Print.',
+    'Signatures: on a touch screen, tap Sign on screen and sign with a finger or pen. Or type a name instead.',
     'Blank forms: star the forms you use, then choose Favourites only to hide the rest.')));
   const remindHelp=card('Reminders',pad(list(
     'Reminders lists everyone who is due soon or overdue, 12 months from the last issue date.',

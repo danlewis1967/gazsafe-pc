@@ -58,11 +58,30 @@ function sections(cert,meta){
   const add=it=>{if(it.n){if(named.has(it.n))return;named.add(it.n);}fin.push(it);};
   const signer=(n,label)=>add({k:'text',n,label,sign:eng&&eng.full_name});
   if(meta.guide){
-    meta.fields.filter(f=>f.x&&f.n.startsWith('sig')).forEach((f,i)=>i%2?add({k:'text',n:f.n,label:'Received by: typed signature'+page(f.n)}):signer(f.n,'Issued by: typed signature'+page(f.n)));
+    meta.fields.filter(f=>f.x&&f.n.startsWith('sig')).forEach((f,i)=>i%2?add({k:'text',n:f.n,label:'Received by: signature'+page(f.n)}):signer(f.n,'Issued by: signature'+page(f.n)));
     if(A.print_eng)add({k:'text',n:A.print_eng,label:'Issued by: print name'});
     (meta.guide.finish_items||[]).forEach(it=>{if(it.n===A.date)return;const x={...it,label:it.label+page(it.n)};if(/^issued by/i.test(it.label)&&eng)x.sign=eng.full_name;add(x);});
-  }else{signer('sig.p0.1','Issued by: typed signature');add({k:'text',n:A.print_eng,label:'Issued by: print name'});add({k:'text',n:'sig.p0.2',label:'Received by: typed signature'});add({k:'text',n:'recv.print',label:'Received by: print name'});}
-  out.push({title:'Signatures, date and next due',finish:true,items:fin});
+  }else{signer('sig.p0.1','Issued by: signature');add({k:'text',n:A.print_eng,label:'Issued by: print name'});add({k:'text',n:'sig.p0.2',label:'Received by: signature'});add({k:'text',n:'recv.print',label:'Received by: print name'});}
+  const A_=meta.auto,dates=[];
+  if(A_.date)dates.push({k:'date',n:A_.date,label:'Date (dd/mm/yyyy)'});
+  if(A_.next_due)dates.push({k:'due',n:A_.next_due,label:'Next due before'});
+  out.push({title:'Signatures, date and next due',items:[...fin,...dates]});
+  return meta.flow?inOrder(meta,out,dates):out;
+}
+/* put the questions into the order held in forms/flow.json */
+const itemId=it=>it.n||(it.names&&it.names[0])||((it.opts||[]).find(o=>o&&o.n)||{}).n;
+function inOrder(meta,base,dates){
+  const all=new Map(),add=it=>{const id=it.k==='h'?null:itemId(it);if(id&&!all.has(id))all.set(id,it);};
+  dates.forEach(add);
+  base.forEach(sec=>{if(sec.people)return;(sec.items||[]).forEach(add);(sec.table||[]).forEach(r=>r.items.forEach(add));});
+  const used=new Set(),take=(id,labels)=>{const it=all.get(id);if(!it)return null;used.add(id);(it.names||[]).forEach(n=>used.add(n));return labels&&labels[id]?upgrade({...it,label:labels[id]}):it;};
+  const out=[base[0]];
+  meta.flow.forEach(f=>{
+    if(f.rows){const table=f.rows.map((ids,i)=>({title:f.noun+' '+(i+1),items:ids.map(id=>take(id,f.labels)).filter(Boolean)}));out.push({title:f.title,noun:f.noun,table});}
+    else{const items=f.ids.map(id=>take(id)).filter(Boolean);if(items.length)out.push({title:f.title,items,tickAll:items.some(x=>x.n==='chk.ecv')?1:0});}
+  });
+  const left=[...all.keys()].filter(id=>!used.has(id)).map(id=>all.get(id));
+  if(left.length)out.push({title:'Anything else',items:left});
   return out;
 }
 
@@ -123,7 +142,22 @@ function control(it){
     b.onclick=()=>setVal(it.n,live.cert.vals[it.n]?'':(it.x?'X':true));paint();watch(it.n,paint);return b;
   }
   if(it.k==='trio')return el('div',{class:'trio'},...it.names.map((n,i)=>textInput({n,label:it.label+', '+it.sub[i]})));
+  if(it.k==='date'||it.k==='due')return dateControl(it);
   return textInput(it);
+}
+/* a signature box: type a name, or on a touch screen sign with a finger or pen */
+function signControl(it){
+  const box=el('div',{class:'signbox'}),who=/received|customer/i.test(it.label)?'Customer signature':'Engineer signature';
+  const open=()=>signPad(who,v=>setVal(it.n,v));
+  let drawn=null,input=null;
+  const paint=()=>{
+    const v=val(it.n),ink=isInk(v);
+    if(input&&!ink&&!drawn)return;
+    drawn=ink?v:null;box.textContent='';input=null;
+    if(ink)box.append(el('div',{class:'signed'},inkSvg(v,240,60)),el('div',{class:'bar'},canSign()?btn('Sign again','small',open):null,btn('Remove signature','small',()=>setVal(it.n,''))));
+    else{input=textInput(it);box.append(input);if(canSign())box.append(el('div',{class:'bar'},btn('Sign on screen','small primary',open,'edit')));}
+  };
+  paint();watch(it.n,paint);return box;
 }
 function fieldGrid(items){
   const g=el('div',{class:'fields flow'});
@@ -131,7 +165,7 @@ function fieldGrid(items){
     if(it.k==='h'){g.append(el('h4',{class:'full',text:it.label}));return;}
     if(it.k==='check'){const t=control(it);const l=el('span',{text:it.label||'Tick'});l.onclick=()=>t.click();g.append(el('div',{class:'checkrow'},t,l));return;}
     const wide=it.ml||it.k==='choice'||it.k==='pick'||(it.label||'').length>40;
-    const f=el('div',{class:'f'+(wide?' full':'')+(it.k==='choice'||it.k==='pick'?' question':'')},el('span',{text:(it.label||'Notes')+(it.unit?' ('+it.unit+')':'')}),control(it.ml?{...it,rows:4}:it));
+    const f=el('div',{class:'f'+(wide?' full':'')+(it.k==='choice'||it.k==='pick'?' question':'')},el('span',{text:(it.label||'Notes')+(it.unit?' ('+it.unit+')':'')}),sigNames(live.meta).has(it.n)?signControl(it):control(it.ml?{...it,rows:4}:it));
     if(it.sign)f.append(btn('Sign as '+it.sign,'small',()=>setVal(it.n,it.sign)));
     g.append(f);
   });
@@ -164,6 +198,12 @@ function grid(meta,sec,box,added){
     const tr=el('tr',{},el('th',{scope:'row',text:it.label||''}));
     used.forEach(i=>{const x=maps[i].get(k),td=el('td');if(x){td.append(control(x));if(x.none){const b=el('button',{type:'button',class:'link',text:'No defects',tabindex:'-1'});b.onclick=()=>setVal(x.n,'None');td.append(b);}}tr.append(td);});
     t.append(tr);
+  });
+  t.addEventListener('keydown',e=>{
+    if(e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey)return;
+    const order=[];for(let col=1;col<=used.length;col++)t.querySelectorAll('tr').forEach(tr=>{const td=tr.children[col];if(td&&td.tagName==='TD')order.push(...focusables(td));});
+    const i=order.indexOf(document.activeElement),next=i<0?null:order[i+(e.shiftKey?-1:1)];
+    if(next){e.preventDefault();next.focus();}
   });
   t.style.minWidth=(190+used.length*175)+'px';t.style.maxWidth=(170+used.length*300)+'px';
   box.append(el('div',{class:'gridwrap'},t));
@@ -203,21 +243,17 @@ function peopleSection(meta,sec){
   }
   return wrap;
 }
-function finishSection(meta,sec){
-  const A=meta.auto,wrap=el('div');
-  wrap.append(fieldGrid(sec.items));
-  const row=el('div',{class:'bar bottom'});
+/* the date of the visit moves the next due date with it; the due date has shortcut buttons */
+function dateControl(it){
+  const A=live.meta.auto;
   const check=i=>i.classList.toggle('err',!!i.value&&!parseD(i.value));
-  if(A.date){let before=parseD(val(A.date));
-    const d=textInput({n:A.date,label:'Date',after:i=>{check(i);const now=parseD(i.value);if(A.next_due&&before&&now&&parseD(val(A.next_due))===addMonths(before,12))setVal(A.next_due,fmtD(addMonths(now,12)));before=now||before;}});
-    row.append(el('label',{class:'f short'},el('span',{text:'Date (dd/mm/yyyy)'}),d));}
-  if(A.next_due){
-    row.append(el('label',{class:'f short'},el('span',{text:'Next due before'}),textInput({n:A.next_due,label:'Next due before',after:check})));
-    [12,6].forEach(m=>row.append(btn('+'+m+' months','',()=>setVal(A.next_due,fmtD(addMonths((A.date&&parseD(val(A.date)))||live.cert.date||today(),m))))));
+  if(it.k==='date'){
+    let before=parseD(val(it.n));
+    return textInput({n:it.n,label:'Date',after:i=>{check(i);const now=parseD(i.value);if(A.next_due&&before&&now&&parseD(val(A.next_due))===addMonths(before,12))setVal(A.next_due,fmtD(addMonths(now,12)));before=now||before;}});
   }
-  wrap.append(row);
-  if(meta.fields.some(f=>f.x&&f.n.startsWith('sig')))wrap.append(el('p',{class:'muted',text:'A typed signature appears in italics on the form.'}));
-  return wrap;
+  const box=el('div',{class:'bar due'},textInput({n:it.n,label:'Next due before',after:check}));
+  [12,6].forEach(m=>box.append(btn('+'+m+' months','',()=>setVal(it.n,fmtD(addMonths((A.date&&parseD(val(A.date)))||live.cert.date||today(),m))))));
+  return box;
 }
 
 /* ---------- the page itself: live preview, or form view you can type on ---------- */
@@ -251,7 +287,16 @@ function buildPages(meta,editable){
         }
         if(sig)e.classList.add('sig');
       }
-      place(e,r);paint();watch(f.n,paint);page.append(e);els.push(e);
+      let tap=null;
+      if(sigNames(meta).has(f.n)){
+        const text=paint,open=()=>signPad('Signature',v=>setVal(f.n,v));
+        const mark=el(editable?'button':'div',editable?{type:'button',class:'pf mark','aria-label':'Signature, press to sign again'}:{class:'pf mark'});
+        place(mark,r);if(editable)mark.onclick=open;
+        if(editable&&canSign()){tap=btn('Sign','pf tap',open);place(tap,[r[0]+r[2]-34,r[1]+1,33,Math.min(r[3]-2,14)]);tap.style.fontSize=size(7);}
+        paint=()=>{const v=val(f.n),ink=isInk(v);mark.textContent='';mark.hidden=!ink;e.hidden=ink;if(tap)tap.hidden=ink;if(ink)mark.append(inkSvg(v,r[2],r[3]));else text();};
+        page.append(mark);
+      }
+      place(e,r);paint();watch(f.n,paint);page.append(e);els.push(e);if(tap)page.append(tap);
     });
     drawLogo(page,pg);
     wrap.append(page);
@@ -319,8 +364,7 @@ async function renderEntry(root,id){
       const pad_=el('div',{class:'pad'});s.append(pad_);
       if(sec.people)pad_.append(peopleSection(meta,sec));
       else if(sec.table){const box=el('div'),key=cert.id+':'+si;if(!addedRows.has(key))addedRows.set(key,new Set());pad_.append(box);grid(meta,sec,box,addedRows.get(key));}
-      else if(sec.finish)pad_.append(finishSection(meta,sec));
-      else{pad_.append(fieldGrid(sec.items));if(sec.tickAll)s.firstChild.append(btn('Tick all','small',()=>sec.items.filter(x=>x.k==='check').forEach(x=>setVal(x.n,true)),'check'));}
+      else{pad_.append(fieldGrid(sec.items));if(sec.items.some(x=>sigNames(meta).has(x.n)))pad_.append(el('p',{class:'muted',text:canSign()?'Tap Sign on screen, or type a name instead.':'A typed signature appears in italics on the form.'}));if(sec.tickAll)s.firstChild.append(btn('Tick all','small',()=>sec.items.filter(x=>x.k==='check').forEach(x=>setVal(x.n,true)),'check'));}
       const link=el('button',{type:'button',class:'chip',text:sec.title,tabindex:'-1'});link.onclick=()=>{s.scrollIntoView({block:'start'});const f=focusables(s)[0];if(f)f.focus({preventScroll:true});};
       index.append(link);formcol.append(s);
     });

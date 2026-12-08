@@ -45,7 +45,7 @@ const kvGet=async k=>rq((await dbp).transaction('kv').objectStore('kv').get(k));
 const kvSet=async(k,v)=>tx('kv',st=>st.put(v,k));
 
 let customers=[],users=[],company=null,forms=[],certs=[];
-const CUST_FIELDS=['name','company','contact_name','address','postcode','phone','email','job_name','job_address','job_postcode','job_phone','account_ref','notes','last_issue'];
+const CUST_FIELDS=['name','company','contact_name','address','postcode','phone','email','job_name','job_address','job_postcode','job_phone','landlord_agent','account_ref','notes','last_issue'];
 const emptyCo=()=>({id:1,company_name:'',address:'',postcode:'',phone:'',email:'',website:'',gas_safe_reg_no:'',scheme_reg_no:'',logo:null,logo_mime:'',show_logo:1,show_name:1});
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base'});
 async function loadAll(){
@@ -56,7 +56,12 @@ async function loadAll(){
   certs=(await getAll('certs')).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));
 }
 let metaCache=null;
-async function getMeta(){if(metaCache)return metaCache;const r=await fetch('forms/forms-meta.json');if(!r.ok)throw new Error('Could not load the form layouts');metaCache=await r.json();return metaCache;}
+async function getMeta(){if(metaCache)return metaCache;const r=await fetch('forms/forms-meta.json');if(!r.ok)throw new Error('Could not load the form layouts');metaCache=await r.json();
+  /* the "Landlord / agent" box is remembered for each customer, like their other details */
+  Object.values(metaCache).forEach(m=>((m.guide&&m.guide.people_extra)||[]).forEach(it=>{if(it.label==='Landlord / agent'&&m.auto.cus)m.auto.cus.ll=it.n;}));
+  /* the order Quick entry asks for things, form by form */
+  try{const f=await fetch('forms/flow.json');if(f.ok){const flow=await f.json();Object.entries(metaCache).forEach(([k,m])=>{m.flow=flow[k];});}}catch(e){console.warn('order',e);}
+  return metaCache;}
 const FORM_REV=3;/* raise this whenever a built-in blank form changes, so stored copies are replaced */
 async function seedForms(){
   const idx=await(await fetch('forms/index.json')).json();let added=0,changed=0;

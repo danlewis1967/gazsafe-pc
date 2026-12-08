@@ -178,3 +178,12 @@ button.pf{cursor:pointer;background:rgba(80,140,230,.10)}
 
 label.ink{display:flex;align-items:center;gap:8px;margin-right:auto;cursor:pointer}
 label.ink input{width:18px;height:18px}
+
+/* signing on screen */
+canvas.signpad{display:block;width:100%;aspect-ratio:1000/320;border:2px dashed var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}
+.signbox input{width:100%;box-sizing:border-box}
+.signed{border:1px solid var(--line);border-radius:6px;background:#fff;max-width:320px}.signed svg.ink{display:block;width:100%}
+.pf.mark{border:0;background:transparent;padding:0}.pf.mark svg{display:block;width:100%;height:100%}
+.pf.tap{padding:0;min-height:0;display:flex;align-items:center;justify-content:center;line-height:1;z-index:2}
+[hidden]{display:none!important}
+.bar.due{margin:0;flex-wrap:wrap}.bar.due input{width:11em}

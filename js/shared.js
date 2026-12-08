@@ -41,14 +41,14 @@ function autofill(meta,c,eng,co,dateIso,certNo){
   const cb=a.co||{};
   setv(cb.eng,eng&&eng.full_name);setv(cb.name,co.company_name);fillLines(cb.a,lines(co.address));setv(cb.pc,co.postcode);setv(cb.tel,co.phone||(eng&&eng.phone));setv(cb.gs,co.gas_safe_reg_no);setv(cb.id,eng&&eng.gas_safe_id_card_no);
   setv(a.print_eng,eng&&eng.full_name);
-  if(c){const k=a.cus||{};setv(k.name,c.name);setv(k.co,c.company);fillLines(k.a,lines(c.address));setv(k.pc,c.postcode);setv(k.tel,c.phone);
+  if(c){const k=a.cus||{};setv(k.name,c.name);setv(k.co,c.company);fillLines(k.a,lines(c.address));setv(k.pc,c.postcode);setv(k.tel,c.phone);setv(k.ll,c.landlord_agent);
     if(a.job){const j=a.job,hasJob=!!(c.job_address||c.job_postcode);setv(j.name,hasJob?(c.job_name||c.name):c.name);fillLines(j.a,lines(hasJob?c.job_address:c.address));setv(j.pc,hasJob?c.job_postcode:c.postcode);setv(j.tel,hasJob?(c.job_phone||c.phone):c.phone);}}
   return v;
 }
 function custFromForm(meta,vals){
   const a=meta.auto,k=a.cus||{},g=n=>(n&&vals[n]?String(vals[n]).trim():'');
   const join=names=>(names||[]).map(g).filter(Boolean).join('\n');
-  const d={name:g(k.name),company:g(k.co),address:join(k.a),postcode:fmtPostcode(g(k.pc)),phone:g(k.tel),job_name:'',job_address:'',job_postcode:'',job_phone:''};
+  const d={name:g(k.name),company:g(k.co),address:join(k.a),postcode:fmtPostcode(g(k.pc)),phone:g(k.tel),landlord_agent:g(k.ll),job_name:'',job_address:'',job_postcode:'',job_phone:''};
   if(a.job){const j=a.job,ja=join(j.a);if(ja&&ja!==d.address){d.job_name=g(j.name);d.job_address=ja;d.job_postcode=fmtPostcode(g(j.pc));d.job_phone=g(j.tel);}}
   return d;
 }
@@ -92,12 +92,16 @@ async function buildCertPdf(cert,withLogo){
   const f=forms.find(x=>x.file===cert.form_file);if(!f)throw new Error('the blank form is missing - restore it on the Forms tab');
   const pdf=await PDFDocument.load(f.bytes,{ignoreEncryption:true});const form=pdf.getForm();const font=await pdf.embedFont(StandardFonts.Helvetica);
   for(const[n,val]of Object.entries(cert.vals||{})){
+    if(isInk(val))continue;
     let fld;try{fld=form.getField(n);}catch(e){continue;}
     if(fld instanceof PDFTextField){let t=String(val).split('\n').map(sanitise).filter(Boolean).join(fld.isMultiline()?'\n':', ');const ml=fld.getMaxLength();if(ml)t=t.slice(0,ml);if(t){fld.setText(t);capSize(fld,t,font);fld.updateAppearances(font);}}
     else if(fld instanceof PDFCheckBox){if(val){tickAppearance(pdf,fld);fld.check();}else fld.uncheck();}
   }
   try{const meta=(await getMeta())[cert.form_file];const ital=await pdf.embedFont(StandardFonts.TimesRomanItalic);
-    for(const f of(meta?meta.fields:[]))if(f.x&&cert.vals&&cert.vals[f.n]){
+    for(const f of(meta?meta.fields:[]))if(cert.vals&&isInk(cert.vals[f.n])){
+      const pg=pdf.getPage(f.p),d=inkFit(cert.vals[f.n],f.r[2],f.r[3]);
+      if(d)pg.drawSvgPath(d,{x:f.r[0],y:pg.getHeight()-f.r[1],borderColor:rgb(0,0,0.35),borderWidth:1.1,borderLineCap:PDFLib.LineCapStyle.Round});
+    }else if(f.x&&cert.vals&&cert.vals[f.n]){
       const pg=pdf.getPage(f.p),H=pg.getHeight(),t=String(cert.vals[f.n]).split('\n').map(sanitise).filter(Boolean).join(' ');if(!t)continue;
       let sz=Math.min(18,f.r[3]*0.7);const fs=f.n.startsWith('sig')?ital:font;while(sz>6&&fs.widthOfTextAtSize(t,sz)>f.r[2]-4)sz-=0.5;
       pg.drawText(t,{x:f.r[0]+3,y:H-f.r[1]-f.r[3]/2-sz*0.3,size:sz,font:fs,color:rgb(0,0,0.35)});}

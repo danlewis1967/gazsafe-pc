@@ -45,7 +45,7 @@ async function createCert(o){
   const vals=autofill(meta,c,eng,company,o.date,o.certNo);
   if(o.from){
     (meta.auto.carry||[]).forEach(n=>{if(o.from.vals&&o.from.vals[n]!==undefined)vals[n]=o.from.vals[n];});
-    if(!c){const A=meta.auto,names=[];[A.cus,A.job].forEach(p=>{if(p)names.push(p.name,p.co,p.pc,p.tel,...(p.a||[]));});names.forEach(n=>{if(n&&o.from.vals[n])vals[n]=o.from.vals[n];});}
+    if(!c){const A=meta.auto,names=[];[A.cus,A.job].forEach(p=>{if(p)names.push(p.name,p.co,p.pc,p.tel,p.ll,...(p.a||[]));});names.forEach(n=>{if(n&&o.from.vals[n])vals[n]=o.from.vals[n];});}
   }
   const nd=meta.auto.next_due;if(nd)vals[nd]=fmtD(addMonths(o.date,12));
   const now=new Date().toISOString();
