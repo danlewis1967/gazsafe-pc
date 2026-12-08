@@ -33,10 +33,7 @@ function asBackup(x){
 }
 async function open_(){
   const d=await call('overview'),out=$('#out');out.textContent='';say('');
-  out.append(el('h2',{textContent:'Invite codes'}));
-  d.invites.forEach(i=>out.append(el('div',{className:'box'},el('b',{textContent:i.code}),' — '+i.used+' of '+i.places+' places used',
-    el('div',{className:'row'},button('One more place',async()=>{await call('places',{code:i.code,places:i.places+1});await open_();}),
-      button('Stop new sign-ups',async()=>{await call('places',{code:i.code,places:i.used});await open_();})))));
+  out.append(el('p',{className:'muted',textContent:'Invite keys are made and switched off on your Invite Keys page in Claude.'}));
   out.append(el('h2',{textContent:'Testers ('+d.testers.length+')'}));
   d.testers.forEach(t=>out.append(el('div',{className:'box'},el('b',{textContent:t.name+(t.business?' — '+t.business:'')}),
     el('div',{textContent:t.email+' · Gas Safe '+t.gas_safe_no}),

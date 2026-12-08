@@ -73,30 +73,75 @@ async function addDevice(env,account,b){
   return{token,letter};
 }
 
+/* ---------- invite keys ---------- */
+const APP='gazsafe', MAX_DEVICES=3;
+const cleanKey=k=>cut(k,60).trim().toUpperCase().replace(/\s+/g,'');
+const hasAccess=async(env,account)=>!!await q(env,'SELECT 1 FROM keys WHERE app=? AND account=? AND revoked=0',APP,account).first();
+async function keyState(env,app,code){
+  const k=await q(env,'SELECT claimed,revoked FROM keys WHERE code=? AND app=?',code,app).first();
+  return !k?'unknown':k.revoked?'off':k.claimed?'used':'new';
+}
+const KEY_SAYS={unknown:'That invite key is not right.',off:'That invite key has been switched off.',used:'That invite key has already been used. Each key is for one person.'};
+// one statement, so two people can never take the same key
+async function claimKey(env,code,account){
+  const got=await q(env,'UPDATE keys SET claimed=?,account=? WHERE code=? AND app=? AND claimed IS NULL AND revoked=0 RETURNING code',now(),account,code,APP).first();
+  if(!got){const s=await keyState(env,APP,code);throw new Stop(403,KEY_SAYS[s]||KEY_SAYS.unknown);}
+}
+
 const ROUTES={
+  async '/key/status'({req,env,body}){
+    await limit(env,'key:'+ip(req),30,60);
+    return{state:await keyState(env,cut(body.app,40),cleanKey(body.key))};
+  },
+  // for apps without accounts: swap a key for a pass kept on the device, on up to 3 devices
+  async '/key/claim'({req,env,body}){
+    await limit(env,'key:'+ip(req),30,60);
+    const app=cut(body.app,40),code=cleanKey(body.key);
+    if(app===APP)throw new Stop(400,'This app signs in with an account');
+    const k=await q(env,'UPDATE keys SET devices=devices+1,claimed=COALESCE(claimed,?),last_seen=? WHERE code=? AND app=? AND revoked=0 AND devices<? RETURNING code',now(),now(),code,app,MAX_DEVICES).first();
+    if(!k){const s=await keyState(env,app,code);throw new Stop(403,s==='used'?'That key is already on '+MAX_DEVICES+' devices.':KEY_SAYS[s]||KEY_SAYS.unknown);}
+    const pass=rand();
+    await q(env,'INSERT INTO passes(token_hash,code,created) VALUES(?,?,?)',await sha(pass),code,now()).run();
+    return{pass};
+  },
+  async '/key/check'({req,env,body}){
+    await limit(env,'chk:'+ip(req),120,60);
+    const k=await q(env,'SELECT k.code FROM passes p JOIN keys k ON k.code=p.code WHERE p.token_hash=? AND k.app=? AND k.revoked=0',await sha(cut(body.pass,100)),cut(body.app,40)).first();
+    if(k)await q(env,'UPDATE keys SET last_seen=? WHERE code=?',now(),k.code).run();
+    return{ok:!!k};
+  },
+  // does this signed-in person still have a key? A new key can be added here.
+  async '/access'({req,env,body}){
+    const d=await auth(req,env);
+    let access=await hasAccess(env,d.account);
+    if(!access&&body.invite){await limit(env,'key:'+ip(req),30,60);await claimKey(env,cleanKey(body.invite),d.account);access=true;}
+    return{access};
+  },
   async '/register'({req,env,ctx,body}){
     await limit(env,'reg:'+ip(req),10,60);
-    const email=cleanEmail(body.email),code=cut(body.invite,40).trim().toUpperCase();
+    const email=cleanEmail(body.email),code=cleanKey(body.invite);
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new Stop(400,'Please check the email address');
     if(!cut(body.name,100).trim())throw new Stop(400,'Please enter your name');
     if(!goodPass(body.pass))throw new Stop(400,'Please choose a password');
     if(!body.terms)throw new Stop(400,'Please accept the beta and privacy notice');
     if(await q(env,'SELECT 1 FROM accounts WHERE email=?',email).first())throw new Stop(409,'That email already has an account. Choose "I already have an account".');
-    const inv=await q(env,'UPDATE invites SET used=used+1 WHERE code=? AND used<places RETURNING used,places',code).first();
-    if(!inv){const known=await q(env,'SELECT 1 FROM invites WHERE code=?',code).first();throw new Stop(403,known?'All the tester places have been taken.':'That invite code is not right.');}
+    await claimKey(env,code,-1);
     const salt=rand();
     const a=await q(env,'INSERT INTO accounts(email,name,business,gas_safe_no,salt,pass_hash,created,terms,invite) VALUES(?,?,?,?,?,?,?,?,?) RETURNING id',email,cut(body.name,100),cut(body.business,100),cut(body.gasSafe,40),salt,await sha(salt+body.pass),now(),cut(body.terms,20),code).first();
+    await q(env,'UPDATE keys SET account=? WHERE code=?',a.id,code).run();
     const dev=await addDevice(env,a.id,body);
     await addLog(env,a.id,'registered','New tester registered','',body.version,body.label);
-    ctx.waitUntil(alert_(env,'GazSafe: new tester','Tester '+inv.used+' of '+inv.places+' has registered. See the admin page.'));
-    return dev;
+    ctx.waitUntil(alert_(env,'GazSafe: new tester','A new tester has registered. See the admin page.'));
+    return{...dev,access:true};
   },
   async '/login'({req,env,body}){
     const email=cleanEmail(body.email);
     await limit(env,'in:'+email,10,15);await limit(env,'inip:'+ip(req),30,15);
     const a=await q(env,'SELECT id,salt,pass_hash FROM accounts WHERE email=?',email).first();
     if(!a||!goodPass(body.pass)||await sha(a.salt+body.pass)!==a.pass_hash)throw new Stop(403,'The email or password is not right');
-    return addDevice(env,a.id,body);
+    let access=await hasAccess(env,a.id);
+    if(!access&&body.invite){await claimKey(env,cleanKey(body.invite),a.id);access=true;}
+    return{...await addDevice(env,a.id,body),access};
   },
   async '/password'({req,env,body}){
     const d=await auth(req,env);
@@ -116,6 +161,7 @@ const ROUTES={
   // push this device's changes, then pull other devices' changes
   async '/sync'({req,env,body}){
     const d=await auth(req,env);
+    if(!await hasAccess(env,d.account))throw new Stop(402,'Your invite key is needed');
     const out={saved:[],refused:[],records:[],since:Number(body.since)||0,more:false};
     for(const c of (Array.isArray(body.changes)?body.changes:[]).slice(0,8)){
       if(!TYPES.includes(c.type)||typeof c.uid!=='string'||c.uid.length>60)continue;
@@ -162,10 +208,8 @@ const ROUTES={
     if(!env.ADMIN_HASH||await sha(cut(body.key,100))!==env.ADMIN_HASH)throw new Stop(403,'Wrong admin key');
     const id=Number(body.account)||0,all=async(sql,...a)=>(await q(env,sql,...a).all()).results;
     if(body.do==='overview')return{
-      invites:await all('SELECT code,places,used FROM invites'),
       testers:await all("SELECT a.id,a.name,a.business,a.email,a.gas_safe_no,a.created,(SELECT COUNT(*) FROM devices WHERE account=a.id) devices,(SELECT MAX(last_seen) FROM devices WHERE account=a.id) last_seen,(SELECT MAX(version) FROM devices WHERE account=a.id) version,(SELECT COUNT(*) FROM records WHERE account=a.id AND deleted=0 AND type='certs') certs,(SELECT COUNT(*) FROM records WHERE account=a.id AND deleted=0 AND type='customers') customers FROM accounts a ORDER BY a.id"),
       logs:await all('SELECT l.at,l.kind,l.message,l.detail,l.version,l.platform,a.name FROM logs l LEFT JOIN accounts a ON a.id=l.account ORDER BY l.id DESC LIMIT 100')};
-    if(body.do==='places'){await q(env,'UPDATE invites SET places=? WHERE code=?',Math.max(0,Math.min(50,Number(body.places)||0)),cut(body.code,40)).run();return{ok:true};}
     if(body.do==='reset'){if(!goodPass(body.pass))throw new Stop(400,'Bad password');const salt=rand();
       await q(env,'UPDATE accounts SET salt=?,pass_hash=? WHERE id=?',salt,await sha(salt+body.pass),id).run();await q(env,'DELETE FROM devices WHERE account=?',id).run();return{ok:true};}
     if(body.do==='export')return{account:await q(env,'SELECT id,name,business,email,gas_safe_no,created,terms FROM accounts WHERE id=?',id).first(),

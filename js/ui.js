@@ -53,7 +53,12 @@ async function render(){
   if(seq!==rendering)return;
   const name=page==='cert'?'certificate':page==='join'?'sync':page;
   if(page!=='forms')formsView=null;
-  if(name!=='sync')authView='';
+  if(page==='join'&&id){inviteCode=decodeURIComponent(id);ls.set('invite',inviteCode);}
+  document.body.classList.toggle('locked',locked());
+  if(locked()){
+    if(live){await saveCertNow();live=null;await loadAll();if(seq!==rendering)return;}
+    $('#banner').className='hidden';root.className='lockpage';root.textContent='';return renderLock(root);
+  }
   renderSide(name);banner();root.className=name;
   if(page==='cert')return renderEntry(root,+id);
   root.textContent='';
@@ -181,21 +186,13 @@ async function deleteCert(c){
 /* ---------- DASHBOARD ---------- */
 let dashFilter='all';
 /* first start: nothing in the app yet and no choice made */
-const needsWelcome=()=>!ls.get('welcomed')&&!signedIn()&&!customers.length&&!certs.length;
-let welcomeAlone=false;
+const needsWelcome=()=>!ls.get('welcomed')&&!customers.length&&!certs.length;
 function renderWelcome(root){
   const choice=(ic,title,text,button,cls,fn)=>el('section',{class:'card pad choice'},icon(ic,28),el('h2',{text:title}),el('p',{class:'muted',text}),btn(button,cls,fn));
-  const where='Your records are kept on this '+(isMobile()?'phone':'computer');
-  const top=[el('h1',{text:'Welcome to GazSafe PC'})];
-  if(!welcomeAlone&&!signedIn())root.append(el('div',{class:'welcome'},...top,
-    el('p',{text:where+'. An account keeps your phone and computer showing the same records.'}),layoutSwitch(),
-    el('section',{class:'card pad'},authButtons()),
-    el('p',{class:'muted'},btn('Use without an account for now','small',()=>{welcomeAlone=true;render();}),' ',el('a',{href:'#/help',text:'Read the help'}))));
-  else root.append(el('div',{class:'welcome'},...top,el('p',{text:'How would you like to start? '+where+'.'}),layoutSwitch(),
+  root.append(el('div',{class:'welcome'},el('h1',{text:'Welcome to GazSafe PC'}),el('p',{text:'How would you like to start? Your records are kept on this '+(isMobile()?'phone':'computer')+'.'}),layoutSwitch(),
     el('div',{class:'choices'},
       choice('imp','Import now','Use a GazSafe backup file, an EasyInvoice backup, a CSV spreadsheet or a vCard. You see what is in it before anything is added.','Choose a file to import','primary',()=>importFlow()),
-      choice('users','Start with a blank address book','Add customers as you go. You can still import later, under Import & backup.','Start blank','',()=>{ls.set('welcomed','1');render();})),
-    signedIn()?null:el('p',{},btn('Back','',()=>{welcomeAlone=false;render();}))));
+      choice('users','Start with a blank address book','Add customers as you go. You can still import later, under Import & backup.','Start blank','',()=>{ls.set('welcomed','1');render();}))));
 }
 function renderDashboard(root){
   if(needsWelcome())return renderWelcome(root);
@@ -628,13 +625,13 @@ async function boot(){
     navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(offlineSelfRepair).catch(e=>console.warn('offline',e));
   }
   window.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});
-  window.addEventListener('drop',async e=>{const f=e.dataTransfer.files[0];if(!f)return;e.preventDefault();if(document.querySelector('.gate'))return;if(await confirmX('Import "'+f.name+'"? You will see a preview first.','Continue'))importFlow(f);});
+  window.addEventListener('drop',async e=>{const f=e.dataTransfer.files[0];if(!f)return;e.preventDefault();if(document.querySelector('.gate')||locked())return;if(await confirmX('Import "'+f.name+'"? You will see a preview first.','Continue'))importFlow(f);});
   document.addEventListener('keydown',e=>{
     const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(live)savePdf(live.cert);}
     else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'&&live){e.preventDefault();viewPdf(live.cert,true);}
     else if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&live){e.preventDefault();nextSection();}
-    else if(!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('.overlay,.gate')){
+    else if(!typing&&!locked()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('.overlay,.gate')){
       if(e.key==='/'){const s=$('[data-search]');if(s){e.preventDefault();s.focus();}}
       else if(e.key.toLowerCase()==='n'&&!live&&!e.target.closest('[data-group]')){e.preventDefault();newCertificate();}
     }

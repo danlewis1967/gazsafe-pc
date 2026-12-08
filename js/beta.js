@@ -1,6 +1,6 @@
 "use strict";
 /* Beta test screens: the one-off warning and privacy notice, joining, signing in and reporting problems. */
-const TERMS='1';
+const TERMS='2';
 const BETA_CONTACT='danlewis1967@duck.com';
 const TERMS_TEXT=[
   ['This is a test (Beta) version',[
@@ -10,7 +10,8 @@ const TERMS_TEXT=[
     'Keep your own paper or manual records, and your own copies of PDFs, if necessary. Do not rely on this app as your only record.']],
   ['Where your records are kept',[
     'Your records are kept on this device. The app works with no signal.',
-    'If you sign up for sync, a copy of your customers, certificates, signatures, engineer and company details, logo and any forms you add is also kept online, in a database run for this test on Cloudflare in the European Union. It is sent over an encrypted (https) connection.',
+    'GazSafe is invite only: you need an invite key and an account. Dan can switch a key off, which locks the app; your records stay on your device and you can still download a backup.',
+    'If you turn sync on, a copy of your customers, certificates, signatures, engineer and company details, logo and any forms you add is also kept online, in a database run for this test on Cloudflare in the European Union. It is sent over an encrypted (https) connection.',
     'Sync is not a backup. A deletion or a mistake on one device is copied to the others.']],
   ['Who can see them',[
     'Dan Lewis runs this test. He is able to read, copy and recover the records you sync, including your customers’ details. He will look only to fix a problem or to help you get records back. They are not sold or used for advertising.',
@@ -19,7 +20,7 @@ const TERMS_TEXT=[
     'If the app hits an error it sends a short report: the error, the app version, the type of device and browser, and the screens used just before. Customer details are removed automatically before it is sent.',
     'Dan gets a phone alert when someone joins or reports a problem. The alert holds no names or details.']],
   ['Leaving',[
-    'Sync & beta, Delete my online account removes your online copy. Records on your own devices stay there.',
+    'Sync & beta, Delete my online account removes your account and online copy. Records on your own devices stay there, and the app locks.',
     'Earlier copies of changed or deleted records, and problem reports, are removed after about 90 days.',
     'Questions, or to ask for your records or their removal: Dan Lewis, '+BETA_CONTACT]]];
 function termsBody(){
@@ -98,12 +99,48 @@ function installSheet(){
 async function turnSyncOn(){ls.del('syncOff');await syncNow();banner();toast(syncText);}
 /* ---------- the Sync & beta page ---------- */
 let inviteCode='',authView='';
+/* ---------- invite only ----------
+   The app opens for a signed-in person whose account has a key. Once checked it works with no signal.
+   A device signed in before keys existed stays open until it can reach the service and be told. */
+const locked=()=>!signedIn()||ls.get('access')==='no';
+function setAccess(ok){const was=locked();ls.set('access',ok?'1':'no');if(was!==locked())render();}
+async function checkAccess(){
+  if(!signedIn()||!navigator.onLine)return;
+  try{setAccess((await api('/access',{})).access);}
+  catch(e){if(e.status===401){await syncForget();ls.set('signedOut','1');render();}else if(!e.offline)console.warn('access',e);}
+}
+let lockView='';
+function renderLock(root){
+  const box=el('div',{class:'welcome lock'},el('h1',{text:'GazSafe PC is invite only'}));
+  const back=()=>el('div',{class:'bar'},btn('Back','',()=>{lockView='';authView='';render();}));
+  const keyForm=(title,intro,label,run)=>{
+    const code=field('Invite key',{type:'text',value:inviteCode||ls.get('invite')||'',autocapitalize:'characters',autocomplete:'off',spellcheck:'false',id:'k_code'});
+    return accountForm(title,intro,[code],label,async()=>{const k=code[1].value.trim().toUpperCase().replace(/\s+/g,'');if(!k)throw new Error('Type your invite key');await run(k);});
+  };
+  if(signedIn())box.append(keyForm('Your account needs a new invite key','You are signed in as '+(ls.get('email')||'')+'. Your records are still on this device. Type the key you were sent. You need a signal for this.','Unlock',async k=>{
+      const r=await api('/access',{invite:k});if(!r.access)throw new Error('That key did not work');inviteCode='';ls.del('invite');toast('Unlocked');setAccess(true);scheduleSync(500);}),
+    el('div',{class:'bar'},btn('Sign out','',async()=>{await syncForget(true);render();})));
+  else if(authView==='new')box.append(joinCard(),back());
+  else if(authView==='in')box.append(signInCard(),back());
+  else if(lockView==='key')box.append(keyForm('Enter your invite key','You need a signal for this. You only do it once.','Check my key',async k=>{
+      const r=await api('/key/status',{app:'gazsafe',key:k});
+      if(r.state==='off')throw new Error('That invite key has been switched off.');
+      if(r.state==='used')throw new Error('That key has already been used. If it was you, press Back and choose "I already have an account".');
+      if(r.state!=='new')throw new Error('That invite key is not right.');
+      inviteCode=k;lockView='who';render();}),back());
+  else if(lockView==='who')box.append(el('section',{class:'card pad'},el('p',{},'Your key is good. '),authButtons()),back());
+  else box.append(el('p',{text:'The first time, you need an invite key and a signal. After that it works with no signal.'}),layoutSwitch(),
+    el('section',{class:'card pad'},el('div',{class:'authpick'},btn('I have an invite key','primary',()=>{lockView='key';render();}),btn('I already have an account','',()=>{authView='in';render();}))),
+    el('p',{class:'muted'},'No key? Email '+BETA_CONTACT));
+  /* nobody is kept away from their own records */
+  if(customers.length||certs.length)box.append(el('p',{class:'muted'},'Records are saved on this device. ',btn('Download a backup of them','small',makeBackupDownload)));
+  root.append(box);
+}
 function authButtons(){
-  const pick=v=>()=>{authView=v;if(route().page==='sync'||route().page==='join')render();else go('sync');};
+  const pick=v=>()=>{authView=v;render();};
   return el('div',{class:'authpick'},btn('I already have an account','primary',pick('in')),btn('I don’t have an account yet','',pick('new')));
 }
 function renderSync(root,id){
-  if(route().page==='join'&&id){inviteCode=decodeURIComponent(id);ls.set('invite',inviteCode);}
   root.append(header('Sync & beta','Keep your phone and computer showing the same records'));
   const status=el('b',{'data-syncstatus':'1',text:syncText||(ls.get('lastSync')?'Last synced '+new Date(ls.get('lastSync')).toLocaleString('en-GB'):'Not synced yet')});
   const left=el('div',{class:'stack'}),right=el('div',{class:'stack'});
@@ -115,8 +152,6 @@ function renderSync(root,id){
         isInstalled()?null:btn('How to install','',installSheet),btn('Change password','',passwordSheet),btn('Sign out','',signOutSheet),btn('Delete my online account','danger',leaveSheet)))),
     card('Add your other device',el('div',{class:'pad'},el('ol',{class:'steps'},
       ...['On the other phone or computer, open the same web address and install the app.','Open it and agree to the notice.','Choose "I already have an account" and use the same email and password.'].map(t=>el('li',{text:t}))))));
-  else if(authView)left.append(authView==='new'?joinCard():signInCard(),el('div',{class:'bar'},btn('Back','',()=>{authView='';render();})));
-  else left.append(card('Do you have a GazSafe account?',el('div',{class:'pad'},authButtons())));
   right.append(card('Something wrong?',el('div',{class:'pad'},el('p',{text:'Tell us what happened. It goes straight to Dan.'}),el('div',{class:'bar'},btn('Report a problem','primary',reportSheet)),el('p',{class:'muted',text:'Or email '+BETA_CONTACT}))),
     card('Beta test',el('div',{class:'pad'},el('p',{class:'warn',text:'This is a test version. Check every certificate and keep manual records if necessary.'}),
       el('div',{class:'bar'},btn('Read the warning and privacy notice','',()=>sheet('Warning and privacy notice',(sh,close)=>sh.append(termsBody(),el('div',{class:'bar end'},btn('Close','',close))),true))),
@@ -134,7 +169,7 @@ function accountForm(title,intro,fields,label,run){
 }
 const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 function joinCard(){
-  const code=field('Invite code',{type:'text',value:inviteCode||ls.get('invite')||'',autocapitalize:'characters',autocomplete:'off',spellcheck:'false',id:'j_code'});
+  const code=field('Invite key',{type:'text',value:inviteCode||ls.get('invite')||'',autocapitalize:'characters',autocomplete:'off',spellcheck:'false',id:'j_code'});
   const u=defaultEngineer()||{};
   const name=field('Your name',{type:'text',value:u.full_name||'',autocomplete:'name',id:'j_name'});
   const biz=field('Business name',{type:'text',value:company.company_name||'',autocomplete:'organization',id:'j_biz'});
@@ -142,9 +177,9 @@ function joinCard(){
   const email=field('Email',{type:'email',autocomplete:'username',autocapitalize:'off',id:'j_email'});
   const p1=field('Choose a password (8 or more characters)',{type:'password',autocomplete:'new-password',id:'j_p1'});
   const p2=field('Type the password again',{type:'password',autocomplete:'new-password',id:'j_p2'});
-  return accountForm('Create your account','You need the invite code you were sent. Do this once, on your first device.',[code,name,biz,reg,email,p1,p2,showPw(p1,p2)],'Create my account',async()=>{
+  return accountForm('Create your account','Do this once, on your first device.',[code,name,biz,reg,email,p1,p2,showPw(p1,p2)],'Create my account',async()=>{
     const e=email[1].value.trim().toLowerCase();
-    if(!code[1].value.trim())throw new Error('Type your invite code');
+    if(!code[1].value.trim())throw new Error('Type your invite key');
     if(!name[1].value.trim())throw new Error('Type your name');
     if(!reg[1].value.trim())throw new Error('Type your Gas Safe registration number. This test is for registered engineers only.');
     if(!emailOk(e))throw new Error('Type a real email address');
@@ -160,14 +195,18 @@ function signInCard(){
   return accountForm('Sign in','Use the email and password you signed up with. Forgotten your password? Email '+BETA_CONTACT+' and you will be given a new one.',[email,pass,showPw(pass)],'Sign in',async()=>{
     const e=email[1].value.trim().toLowerCase();
     if(!emailOk(e)||!pass[1].value)throw new Error('Type your email and password');
-    const res=await api('/login',{email:e,pass:await derive(e,pass[1].value),label:deviceLabel(),letter:settings.letter,version:APP_VERSION});
+    const res=await api('/login',{email:e,pass:await derive(e,pass[1].value),invite:inviteCode||undefined,label:deviceLabel(),letter:settings.letter,version:APP_VERSION});
     await joined(res,e,false);
   });
 }
 /* signed in: ask about syncing, then say how to install, then set the app up */
 async function joined(res,email,isNew){
   ls.set('syncOff','1');   /* nothing moves until they have said yes */
-  await startSession(res,email);ls.del('invite');inviteCode='';authView='';await render();
+  ls.set('access',res.access===false?'no':'1');
+  await startSession(res,email);ls.del('invite');inviteCode='';authView='';lockView='';
+  if(isNew&&!customers.length&&!certs.length)ls.del('welcomed');
+  await render();
+  if(locked())return;   /* signed in, but a key is still needed */
   const yes=await ask('You are signed in. Sync this device?',(sh,pick)=>sh.append(
     el('p',{text:isNew?'A copy of your records is kept online, so your phone and computer show the same thing.':'Your records are copied from your account to this device, and anything already here is added to your account.'}),
     el('div',{class:'bar end'},btn('Not now','',()=>pick('')),btn('Sync now','primary',()=>pick('yes')))));
@@ -185,13 +224,13 @@ function passwordSheet(){
   });
 }
 async function signOutSheet(){
-  if(!await confirmX('Stop syncing this device? The records stay on it. Anything not yet synced stays only here until you sign in again.','Sign out'))return;
-  await syncNow();await syncForget(true);toast('Signed out');render();
+  if(!await confirmX('Sign out? The records stay on this device, but you need a signal and your password to open GazSafe again.','Sign out'))return;
+  await syncNow();await syncForget(true);toast('Signed out');lockView='';render();
 }
 function leaveSheet(){
   sheet('Delete my online account',(sh,close)=>{
     const p=field('Your password',{type:'password',autocomplete:'current-password'});
-    sh.append(el('p',{text:'This removes your account and the online copy of your records for good. Records already on your devices stay there, and they stop syncing.'}),p[0],showPw(p)[0],
+    sh.append(el('p',{text:'This removes your account and the online copy of your records for good. Records already on your devices stay there, but GazSafe locks and you would need a new invite key.'}),p[0],showPw(p)[0],
       el('div',{class:'bar end'},btn('Cancel','',close),btn('Delete online account','danger solid',async()=>{
         try{await api('/delete-account',{pass:await derive(ls.get('email'),p[1].value)});close();await syncForget();toast('Your online account has been deleted');render();}catch(x){toast(x.message,true);}
       })));

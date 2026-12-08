@@ -7,3 +7,8 @@ CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT, account
 CREATE INDEX IF NOT EXISTS history_rec ON history(account,type,uid);
 CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, account INTEGER, kind TEXT, message TEXT, detail TEXT, version TEXT, platform TEXT);
 CREATE TABLE IF NOT EXISTS tries(k TEXT PRIMARY KEY, n INTEGER, since INTEGER);
+-- invite keys, one per person, for any app. The old shared "invites" code is no longer read.
+CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, link TEXT NOT NULL, guide TEXT, prefix TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS keys(code TEXT PRIMARY KEY, app TEXT NOT NULL, person TEXT NOT NULL, created TEXT NOT NULL, claimed TEXT, account INTEGER, devices INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0, last_seen TEXT);
+CREATE INDEX IF NOT EXISTS keys_account ON keys(account);
+CREATE TABLE IF NOT EXISTS passes(token_hash TEXT PRIMARY KEY, code TEXT NOT NULL, created TEXT);

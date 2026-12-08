@@ -55,7 +55,7 @@ async function startSession(res,email){
 }
 async function syncForget(tell){
   if(tell&&signedIn())try{await api('/signout',{});}catch(e){}
-  ['token','email','since','lastSync','syncOff'].forEach(k=>ls.del(k));await mapClear();setSyncStatus('');
+  ['token','email','since','lastSync','syncOff','access'].forEach(k=>ls.del(k));await mapClear();setSyncStatus('');
 }
 
 /* ---------- one round of syncing ---------- */
@@ -73,7 +73,8 @@ async function syncNow(){
     ls.set('lastSync',new Date().toISOString());setSyncStatus('Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+(tooBig?' (except one item that is too large: your logo or an added form)':''));
     flushLog();
   }catch(e){
-    if(e.status===401){await syncForget();ls.set('signedOut','1');setSyncStatus('Signed out');banner();}
+    if(e.status===401){await syncForget();ls.set('signedOut','1');setSyncStatus('Signed out');render();}
+    else if(e.status===402){setSyncStatus('Invite key needed');setAccess(false);}
     else if(e.offline)setSyncStatus('Offline: will sync later');
     else{setSyncStatus('Sync problem: '+e.message);console.error('sync',e);}
   }finally{syncBusy=false;if(syncAgain){syncAgain=false;scheduleSync(2000);}}
@@ -223,4 +224,7 @@ function initSync(){
   setInterval(()=>{if(!document.hidden){redrawIfSafe();scheduleSync(0);}},60000);
   if(signedIn()&&ls.get('syncOff'))setSyncStatus('Sync is off');
   scheduleSync(800);
+  window.addEventListener('online',checkAccess);
+  setInterval(()=>{if(!document.hidden)checkAccess();},3600000);
+  checkAccess();
 }
