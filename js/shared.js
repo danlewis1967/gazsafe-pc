@@ -76,10 +76,33 @@ function addShade(pdf,meta){
     list.insert(0,annot);
   });
 }
+/* the words stamped across a page that is not a current certificate */
+function stampText(cert){return !isIssued(cert)?'DRAFT - NOT A CERTIFICATE':cert.status==='void'?'VOID':cert.status==='amended'?'REPLACED':'';}
+async function stampState(pdf,cert){
+  const{StandardFonts,rgb,degrees}=PDFLib,bold=await pdf.embedFont(StandardFonts.HelveticaBold),plain=await pdf.embedFont(StandardFonts.Helvetica);
+  const big=stampText(cert);
+  const notes=[cert.status==='void'?'VOID: this certificate '+cert.cert_no+' has been cancelled.':'',cert.replaced_by?'Replaced by certificate '+cert.replaced_by+'.':'',cert.amends?'This certificate replaces '+cert.amends+'.':''].filter(Boolean).join(' ');
+  for(const page of pdf.getPages()){
+    const{width:W,height:H}=page.getSize();
+    if(big){const a=Math.atan2(H,W);let s=90;while(s>12&&bold.widthOfTextAtSize(big,s)>Math.hypot(W,H)*.72)s-=2;
+      const w=bold.widthOfTextAtSize(big,s),h=s*.35;
+      page.drawText(big,{x:W/2-Math.cos(a)*w/2+Math.sin(a)*h,y:H/2-Math.sin(a)*w/2-Math.cos(a)*h,size:s,font:bold,color:rgb(.75,.1,.1),opacity:.22,rotate:degrees(a*180/Math.PI)});}
+    if(notes)page.drawText(sanitise(notes),{x:18,y:5,size:7,font:plain,color:rgb(0,0,0)});
+  }
+}
 async function buildCertPdf(cert,withLogo){
   await loadScript('lib/pdf-lib.min.js');const{PDFDocument,StandardFonts,PDFTextField,PDFCheckBox,rgb}=PDFLib;
   const f=forms.find(x=>x.file===cert.form_file);if(!f)throw new Error('the blank form is missing - restore it on the Forms tab');
   const pdf=await PDFDocument.load(f.bytes,{ignoreEncryption:true});const form=pdf.getForm();const font=await pdf.embedFont(StandardFonts.Helvetica);
+  const grid=await getMeta(),wide=((grid[cert.form_file]||{}).fields||[]).filter(x=>x.cover);
+  for(const w of wide){
+    const pg=pdf.getPage(w.p),H=pg.getHeight(),[cx,cy,cw,ch]=w.cover,[x,y,bw,bh]=w.r;
+    pg.drawRectangle({x:cx,y:H-cy-ch,width:cw,height:ch,color:rgb(1,1,1)});
+    pg.drawText('Record no.',{x:w.label.x,y:H-y-bh+2,size:w.label.size,font,color:rgb(.4,.4,.4)});
+    pg.drawLine({start:{x,y:H-y-bh},end:{x:x+bw,y:H-y-bh},thickness:.5,color:rgb(.55,.55,.55)});
+    try{const t=String((cert.vals||{})[w.n]||''),fld=form.getTextField(w.n);fld.acroField.getWidgets().forEach(wd=>wd.setRectangle({x,y:H-y-bh,width:bw,height:bh}));
+      let s=9;while(s>5&&font.widthOfTextAtSize(t,s)>bw-4)s-=.25;const da='0 g /Helv '+s+' Tf';fld.acroField.setDefaultAppearance(da);fld.acroField.getWidgets().forEach(wd=>wd.setDefaultAppearance(da));}catch(e){console.warn('number box',e);}
+  }
   for(const[n,val]of Object.entries(cert.vals||{})){
     if(isInk(val))continue;
     let fld;try{fld=form.getField(n);}catch(e){continue;}
@@ -95,7 +118,7 @@ async function buildCertPdf(cert,withLogo){
       let sz=Math.min(18,f.r[3]*0.7);const fs=f.n.startsWith('sig')?ital:font;while(sz>6&&fs.widthOfTextAtSize(t,sz)>f.r[2]-4)sz-=0.5;
       pg.drawText(t,{x:f.r[0]+3,y:H-f.r[1]-f.r[3]/2-sz*0.3,size:sz,font:fs,color:rgb(0,0,0.35)});}
   }catch(e){console.warn('extra fields',e);}
-  const c=company,showL=c.logo&&c.logo.length,name=sanitise(c.company_name||'');
+  const c=issuingCompany(cert),showL=c.logo&&c.logo.length,name=sanitise(c.company_name||'');
   if(showL||name){
     const bold=await pdf.embedFont(StandardFonts.HelveticaBold);let img=null,ar=0;
     if(showL){img=c.logo_mime==='image/png'?await pdf.embedPng(c.logo):await pdf.embedJpg(c.logo);ar=img.width/img.height;}
@@ -104,6 +127,7 @@ async function buildCertPdf(cert,withLogo){
       layoutZone(z.w,z.h,ar,name,mw).forEach(o=>{if(o.t==='img')page.drawImage(img,{x:z.x+o.x,y:height-z.top-o.y-o.h,width:o.w,height:o.h});else page.drawText(o.text,{x:z.x+o.cx-mw(o.text,o.size)/2,y:height-z.top-o.base,size:o.size,font:bold,color:rgb(0,0,0)});});}
   }
   try{addShade(pdf,(await getMeta())[cert.form_file]);}catch(e){console.warn('shading',e);}
+  await stampState(pdf,cert);
   return await pdf.save();
 }
 /* the blank forms' own tick appearance can be missing a font glyph, so each ticked box gets a drawn tick of its own */

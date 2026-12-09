@@ -115,13 +115,16 @@ async function applyOne(r,k,map,lists){
   const myText=mine?payload(type,mine,uidOf):null,iChanged=mine&&e.base!=null&&myText!==e.base;
   if(r.deleted){
     if(!mine){await mapDel(k);map.delete(k);return false;}
+    if(type==='certs'&&isIssued(mine)){e.seq=r.seq;e.base=null;map.set(k,e);await mapPut(e);return false;} /* a completed certificate is never deleted: send it back */
     if(iChanged){e.seq=r.seq;e.base=null;map.set(k,e);await mapPut(e);return false;} /* an edit beats a deletion */
     if(STORES[type]&&type!=='company')await tx(STORES[type],s=>s.delete(mine.id));
     await mapDel(k);map.delete(k);return true;
   }
   if(!mine&&e.lid!=null&&e.base===r.data){e.seq=r.seq;map.set(k,e);await mapPut(e);return false;} /* deleted here, not yet sent */
   let text=r.data;
-  if(mine&&myText!==r.data&&(e.base==null||iChanged)){
+  if(type==='certs'&&mine&&myText!==r.data&&(isIssued(mine)||isIssued(JSON.parse(r.data)))){
+    text=await mergeIssued(mine,myText,r.data,iChanged||e.base==null);
+  }else if(mine&&myText!==r.data&&(e.base==null||iChanged)){
     const m=merge(e.base==null?null:JSON.parse(e.base),JSON.parse(myText),JSON.parse(r.data));
     text=stable(m.value);
     if(m.clash&&type==='certs'){ /* keep the other device's version too */
@@ -138,6 +141,25 @@ async function applyOne(r,k,map,lists){
   }
   e.seq=r.seq;e.base=r.data;map.set(k,e);await mapPut(e);
   return true;
+}
+/* Once either side has completed the certificate, its contents are never mixed with the other side's. */
+async function mergeIssued(mine,myText,theirText,iChanged){
+  const m=JSON.parse(myText),t=JSON.parse(theirText),mi=isIssued(m),ti=isIssued(t),rank=c=>({completed:1,amended:2,void:3}[c.status]||0);
+  const addAs=async(rec,extra)=>{await tx('certs',s=>s.add({...rec,customer_id:mine.customer_id,engineer_id:mine.engineer_id,renewed_from:mine.renewed_from,...extra}));};
+  const differs=stable(m.vals)!==stable(t.vals);
+  if(mi&&ti&&m.cert_no!==t.cert_no){ /* completed on two devices: both numbers were given out, so keep both.
+      The one already online keeps the shared place and this device's becomes a record of its own, on one device only. */
+    await addAs(unstable(myText),{});toast('Completed on two devices: '+m.cert_no+' and '+t.cert_no+'. Void the one you did not give out.',true);return theirText;}
+  if(mi&&ti){ /* the same certificate: the further along of the two wins, references are taken from either */
+    const[win,lose]=rank(t)>=rank(m)?[t,m]:[m,t],out={...win};
+    for(const k of['job_ref','scheme_ref','replaced_by','warn'])if(!out[k]&&lose[k])out[k]=lose[k];
+    return stable(out);}
+  const done=mi?m:t,draft=mi?t:m,draftText=mi?theirText:myText;
+  if(differs&&(mi||iChanged)){ /* keep what was typed on the other device, as a separate draft */
+    const n=Object.keys(draft.vals||{}).filter(k=>(draft.vals||{})[k]!==(done.vals||{})[k]&&(draft.vals||{})[k]!=='DRAFT').length;
+    if(n){const rec=unstable(draftText);await addAs(rec,{cert_no:'',copy:true,status:'draft',created:new Date().toISOString()});toast(done.cert_no+' was completed on one device while it was being changed on another. The changes are kept as a draft.',true);}
+  }
+  return mi?myText:theirText;
 }
 /* both devices changed the same record: keep each side's own changes */
 function merge(base,mine,theirs){

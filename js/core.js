@@ -66,7 +66,20 @@ async function getMeta(){if(metaCache)return metaCache;const r=await fetch('form
   Object.values(metaCache).forEach(m=>((m.guide&&m.guide.people_extra)||[]).forEach(it=>{if(it.label==='Landlord / agent'&&m.auto.cus)m.auto.cus.ll=it.n;}));
   /* the order Quick entry asks for things, form by form */
   try{const f=await fetch('forms/flow.json');if(f.ok){const flow=await f.json();Object.entries(metaCache).forEach(([k,m])=>{m.flow=flow[k];});}}catch(e){console.warn('order',e);}
+  Object.entries(metaCache).forEach(([k,m])=>widenNumberBoxes(k,m));
   return metaCache;}
+/* The certificate number is longer than the box printed on the blank forms. The box is made wider to the left:
+   the printed "Record no." is covered and written again further over. */
+function widenNumberBoxes(file,m){
+  const names=[m.auto.cert,...(m.auto.cert2||[])].filter(Boolean);
+  m.fields.forEach(f=>{
+    if(!names.includes(f.n)||f.cover)return;
+    const[x,y,w,h]=f.r,narrow=file==='ND-Gas-Testing-Purging-Template.pdf'; /* the title and your logo leave less room here */
+    const nx=narrow?186:x+w-140,nw=narrow?106:140,size=file==='Gas-Safety-Record-Template.pdf'?7:6.6;
+    const labelX=nx-3-size*5.1;
+    f.cover=[labelX-2,y-1,x+w-labelX+3,h+2];f.label={x:labelX,size};f.r=[nx,y,nw,h];
+  });
+}
 const FORM_REV=4;/* raise this whenever a built-in blank form changes, so stored copies are replaced */
 async function seedForms(){
   const idx=await(await fetch('forms/index.json')).json();let added=0,changed=0;

@@ -11,7 +11,7 @@ let view=null; /* {els: name -> [updaters]} for the open certificate */
 /* ---------- values ---------- */
 const isNumberBox=n=>!!n&&numberBoxes(live.meta).includes(n);
 function setVal(name,v){
-  if(isNumberBox(name))return;
+  if(isNumberBox(name)||isIssued(live.cert))return;
   const cert=live.cert;
   if(v===''||v==null||v===false)delete cert.vals[name];else cert.vals[name]=v;
   (view.els.get(name)||[]).forEach(fn=>fn());
@@ -306,16 +306,23 @@ function buildPages(meta,editable){
         paint=()=>{const v=val(f.n),ink=isInk(v);mark.textContent='';mark.hidden=!ink;e.hidden=ink;if(tap)tap.hidden=ink;if(ink)mark.append(inkSvg(v,r[2],r[3]));else text();};
         page.append(mark);
       }
+      if(f.cover){ /* the wider certificate number box */
+        const white=el('div',{class:'pf cover'});place(white,f.cover);
+        const lab=el('div',{class:'pf numlabel',text:'Record no.'});lab.style.left=pct(f.label.x,pg.w);lab.style.top=pct(r[1]+r[3]-f.label.size-1,pg.h);lab.style.fontSize=size(f.label.size);
+        const line=el('div',{class:'pf numline'});place(line,[r[0],r[1]+r[3],r[2],.5]);
+        page.append(white,lab,line);
+      }
       place(e,r);paint();watch(f.n,paint);page.append(e);els.push(e);if(tap)page.append(tap);
     });
     drawLogo(page,pg);
+    const mark=stampText(live.cert);if(mark)page.append(el('div',{class:'pf stamp','aria-hidden':'true',text:mark}));
     wrap.append(page);
   });
   return wrap;
 }
 /* your logo and company name, placed exactly as they are in the PDF */
 function drawLogo(page,pg){
-  const url=companyLogoUrl(),name=sanitise(company.company_name||'');if(!url&&!name)return;
+  const co=issuingCompany(live.cert),url=co===company?companyLogoUrl():co.logo?'data:'+co.logo_mime+';base64,'+live.cert.issuer.logo:null,name=sanitise(co.company_name||'');if(!url&&!name)return;
   const z=zoneFor(pg.w,pg.h),pct=(a,b)=>(a/b*100).toFixed(3)+'%';
   const draw=ar=>{
     const mw=(t,s)=>{measure.font='bold '+s+'px Helvetica, Arial, sans-serif';return measure.measureText(t).width;};
@@ -414,38 +421,29 @@ async function renderEntry(root,id){
   root.textContent='';
   const formView=(ls.get('view')||'quick')==='form';
 
-  const title=el('h1'),sub=el('p');
-  /* the same row of buttons goes at the top and, on Quick entry, again at the bottom */
-  const statuses=[];
-  const label=()=>{statuses.forEach(x=>{x.lastChild.textContent=cert.status==='completed'?'Mark as draft':'Mark completed';});headText();};
-  const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no||certLabel(cert)+', number given at Mark completed',cert.customer_name||'(no customer yet)',cert.status==='completed'?'Completed':'Draft','saved automatically'].filter(Boolean).join(' · ');};
+  const title=el('h1'),sub=el('p'),issued=isIssued(cert);
+  const headText=()=>{title.textContent=cert.form_name;sub.textContent=[cert.cert_no||certLabel(cert)+', number given at Mark completed',cert.customer_name||'(no customer yet)',statusText(cert),issued?'locked':'saved automatically'].filter(Boolean).join(' · ');};
   live.onSaved=headText;
+  /* the same row of buttons goes at the top and, on Quick entry, again at the bottom */
   const actions=()=>{
-    const status=btn('','primary',async()=>{
-      if(cert.status!=='completed'){const A=meta.auto,gaps=[];
-        if(A.date&&!parseD(cert.vals[A.date]))gaps.push('the date');
-        if(A.next_due&&!parseD(cert.vals[A.next_due]))gaps.push('the next due date (without it there is no reminder)');
-        if(gaps.length&&!await confirmX('Still blank: '+gaps.join(' and ')+'. Mark as completed anyway?','Mark completed'))return;
-        const left=openWarnings(cert,true);
-        if(left.length&&!await confirmX(left.length+' warning'+(left.length===1?'':'s')+' not dealt with: '+left.slice(0,4).map(w=>(w.row?w.row+': ':'')+w.msg).join('  |  ')+(left.length>4?'  | and more':'')+'  Mark as completed anyway?','Mark completed'))return;}
-     const finishing=cert.status!=='completed';
-     if(finishing&&!cert.cert_no){
-       if(!await needPrefix())return;
-       live.dirty=true;await saveCertNow();
-       try{await lockNumber(cert,meta);}catch(e){console.error(e);return toast('Could not number it: '+e.message,true);}
-       toast('Marked as completed. Certificate number '+cert.cert_no);render();return;
-     }
-     cert.status=finishing?'completed':'draft';live.dirty=true;await saveCertNow();label();toast(finishing?'Marked as completed':'Marked as draft');},'check');
-    statuses.push(status);
-    const bin=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');bin.setAttribute('aria-label','Delete this certificate');bin.title='Delete this certificate';
+    let main,extra=null;
+    if(!issued){
+      main=btn('Mark completed','primary',async()=>{main.disabled=true;try{await completeCert(cert,meta);}finally{main.disabled=false;}},'check');
+      extra=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');extra.setAttribute('aria-label','Delete this draft');extra.title='Delete this draft';
+    }else{
+      main=cert.replaced_by?btn('Open replacement','primary',()=>openNumber(cert.replaced_by),'file'):btn(cert.status==='void'?'Reissue':'Amend','primary',async()=>{
+        try{await saveCertNow();go('cert/'+await amendCert(cert));}catch(e){console.error(e);toast('Could not do that: '+e.message,true);}},'edit');
+      if(cert.status!=='void')extra=btn('Void','danger',()=>askVoid(cert),'x');
+    }
     return el('div',{class:'bar actions'},
       btn('Back','',()=>history.length>1?history.back():go('certificates'),'back'),
       btn(formView?'Quick entry':'Form view','',async()=>{await saveCertNow();ls.set('view',formView?'quick':'form');render();},formView?'edit':'file'),
-      btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),status,bin);
+      btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),main,extra);
   };
   const head=el('header',{class:'pagehead entry'},el('div',{},title,sub),actions());
-  label();
+  headText();
   root.append(head);
+  root.append(...stateNotes(cert));
   warnAttach(cert,head);
   const dl=(i,values)=>{const d=el('datalist',{id:i});[...new Set(values)].forEach(v=>d.append(el('option',{value:v})));root.append(d);};
   const used=k=>certs.flatMap(c=>Object.entries(c.vals||{}).filter(([n])=>n.endsWith('.'+k)).map(([,v])=>v)).filter(v=>typeof v==='string'&&v);
@@ -456,7 +454,8 @@ async function renderEntry(root,id){
     let zoom=+ls.get(zk)||(isMobile()?2.6:1.4);
     const holder=el('div',{class:'formview'}),inner=buildPages(meta,true);
     const setZoom=z=>{zoom=Math.max(1,Math.min(isMobile()?4:3,z));inner.style.width=(zoom*100)+'%';ls.set(zk,zoom);};
-    setZoom(zoom);holder.append(inner);
+    setZoom(zoom);holder.append(inner);inner.inert=issued;
+    root.append(refsCard(cert));
     root.append(el('div',{class:'bar'},btn('Smaller','small',()=>setZoom(zoom-.2)),btn('Bigger','small',()=>setZoom(zoom+.2),'zoom'),btn('Fit width','small',()=>setZoom(1)),el('span',{class:'muted',text:'Every box on the form. Tab or Enter moves to the next one.'})),holder);
   }else{
     const formcol=el('div',{class:'formcol'}),index=el('nav',{class:'chips','aria-label':'Sections'});
@@ -468,9 +467,10 @@ async function renderEntry(root,id){
       else if(sec.table){const box=el('div'),key=cert.id+':'+si;if(!addedRows.has(key))addedRows.set(key,new Set());pad_.append(box);grid(meta,sec,box,addedRows.get(key));}
       else{pad_.append(fieldGrid(sec.items));if(sec.items.some(x=>sigNames(meta).has(x.n)))pad_.append(el('p',{class:'muted',text:canSign()?'Tap Sign on screen, or type a name instead.':'A typed signature appears in italics on the form.'}));if(sec.tickAll)s.firstChild.append(btn('Tick all','small',()=>sec.items.filter(x=>x.k==='check').forEach(x=>setVal(x.n,true)),'check'));}
       const link=el('button',{type:'button',class:'chip',text:sec.title,tabindex:'-1'});link.onclick=()=>{s.scrollIntoView({block:'start'});const f=focusables(s)[0];if(f)f.focus({preventScroll:true});};
+      pad_.inert=issued;if(issued)s.querySelectorAll('.cardhead .btn').forEach(b=>b.remove());
       index.append(link);formcol.append(s);
     });
-    formcol.append(actions());label();
+    formcol.append(refsCard(cert),actions());
     formcol.append(el('p',{class:'muted',text:'Tab: next box. Enter: down. In a button row press the first letter (Y, N, P, F, A for N/A). '+MOD+'+Enter: next section. '+MOD+'+S: save PDF. '+MOD+'+P: print.'}));
     const area=el('div',{class:'previewscroll'},buildPages(meta,false));
     const preview=el('aside',{class:'previewcol'},el('div',{class:'subhead'},el('h2',{text:'Live preview'}),el('div',{class:'bar tight'},isMobile()?hideButton(area,meta):null,zoomButton(area,meta),btn('Enlarge','small',()=>sheet(cert.form_name,(sh,close)=>{
@@ -481,6 +481,47 @@ async function renderEntry(root,id){
     followFocus(formcol,area,meta);
   }
   if(keepY)window.scrollTo(0,keepY);
+}
+/* jump to another certificate by its number */
+function openNumber(no){const c=certs.find(x=>x.cert_no===no);if(c)go('cert/'+c.id);else toast('Certificate '+no+' is not on this device',true);}
+function stateNotes(cert){
+  const out=[],note=(cls,text,button)=>out.push(el('div',{class:'statenote '+cls,role:'status'},el('span',{text}),button));
+  const link=(no,label)=>btn(label,'small',()=>openNumber(no));
+  if(cert.status==='void')note('void','VOID. '+(cert.void_reason||'')+' (voided '+fmtD(cert.voided_at)+(cert.voided_by?' by '+cert.voided_by:'')+'). The number stays used.');
+  else if(cert.status==='amended')note('amended','Replaced by '+cert.replaced_by+'. Give people the new one.');
+  else if(cert.status==='completed')note('done','Completed'+(cert.issued_at?' '+fmtD(cert.issued_at):'')+(cert.issued_by?' by '+cert.issued_by:'')+'. Locked: to correct it press Amend, to cancel it press Void.');
+  if(cert.status==='void'&&cert.replaced_by)note('amended','Reissued as '+cert.replaced_by+'.',link(cert.replaced_by,'Open it'));
+  if(cert.amends)note('amended',(isIssued(cert)?'Replaces ':'This draft will replace ')+cert.amends+'.'+(isIssued(cert)?'':' It gets its own number when completed. Signatures need signing again.'),link(cert.amends,'Open the original'));
+  return out;
+}
+/* your own job reference, and any number a scheme or authority gives you. Not printed, and can be added at any time. */
+function refsCard(cert){
+  const one=(label,key)=>{const i=el('input',{type:'text',value:cert[key]||'',maxlength:'60',autocomplete:'off'});i.oninput=()=>{cert[key]=i.value;touch();};i.onblur=()=>saveCertNow();return el('label',{class:'f'},el('span',{text:label}),i);};
+  return el('section',{class:'card refs'},el('div',{class:'cardhead'},el('h2',{text:'Your references (not printed)'})),el('div',{class:'pad'},el('div',{class:'fields two'},one('Job reference','job_ref'),one('Scheme or official reference','scheme_ref'))));
+}
+async function completeCert(cert,meta){
+  const A=meta.auto,gaps=[];
+  if(A.date&&!parseD(cert.vals[A.date]))gaps.push('the date');
+  if(A.next_due&&!parseD(cert.vals[A.next_due]))gaps.push('the next due date (without it there is no reminder)');
+  const left=openWarnings(cert,true);
+  if(left.length&&!await confirmX(left.length+' warning'+(left.length===1?'':'s')+' not dealt with: '+left.slice(0,4).map(w=>(w.row?w.row+': ':'')+w.msg).join('  |  ')+(left.length>4?'  | and more':'')+'  Mark as completed anyway?','Mark completed'))return;
+  if(!await needPrefix())return;
+  if(!await confirmX((gaps.length?'Still blank: '+gaps.join(' and ')+'. ':'')+'After this the certificate is locked: it cannot be edited or deleted, only amended or voided. Complete it now?','Mark completed'))return;
+  live.dirty=true;await saveCertNow();
+  try{await lockNumber(cert,meta);}catch(e){console.error(e);return toast('Could not number it: '+e.message,true);}
+  toast('Completed. Certificate number '+cert.cert_no);render();
+}
+function askVoid(cert){
+  sheet('Void '+cert.cert_no,(sh,close)=>{
+    const why=el('textarea',{rows:'3',maxlength:'300','aria-label':'Why it is being voided'});
+    const go_=btn('Void it','danger solid',async()=>{
+      if(!why.value.trim()){toast('Say why it is being voided',true);why.focus();return;}
+      go_.disabled=true;
+      try{await saveCertNow();await voidCert(cert,why.value);close();toast('Certificate voided');render();}catch(e){console.error(e);toast('Could not void it: '+e.message,true);go_.disabled=false;}
+    });
+    sh.append(el('p',{text:'The certificate is kept and marked VOID. Its number is never used again. This cannot be undone. If a customer already has a copy, tell them.'}),labelled('Why is it being voided?',why),el('div',{class:'bar end'},btn('Cancel','',close),go_));
+    why.focus();
+  });
 }
 function nextSection(){
   const cards=[...document.querySelectorAll('.formcol .sec')];if(!cards.length)return;

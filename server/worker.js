@@ -117,6 +117,19 @@ const ROUTES={
     if(!access&&body.invite){await limit(env,'key:'+ip(req),30,60);await claimKey(env,cleanKey(body.invite),d.account);access=true;}
     return{access};
   },
+  // a certificate prefix belongs to one business for good, so two businesses can never issue the same number
+  async '/prefix'({req,env,body}){
+    const d=await auth(req,env);
+    if(!await hasAccess(env,d.account))throw new Stop(402,'Your invite key is needed');
+    await limit(env,'pre:'+d.account,30,60);
+    const prefix=String(body.prefix||'').toUpperCase();
+    if(!/^[A-Z0-9]{1,10}$/.test(prefix))throw new Stop(400,'A prefix is up to 10 letters or numbers');
+    const owner=await sha('prefix|'+d.email);
+    await q(env,'INSERT OR IGNORE INTO prefixes(prefix,owner,created) VALUES(?,?,?)',prefix,owner,now()).run();
+    const p=await q(env,'SELECT owner FROM prefixes WHERE prefix=?',prefix).first();
+    if(p.owner!==owner)throw new Stop(409,'Another business already uses the prefix '+prefix+'. Choose a different one.');
+    return{ok:true};
+  },
   async '/register'({req,env,ctx,body}){
     await limit(env,'reg:'+ip(req),10,60);
     const email=cleanEmail(body.email),code=cleanKey(body.invite);

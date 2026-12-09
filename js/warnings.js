@@ -84,7 +84,7 @@ async function startWarningNotice(w,cls){
     await saveCertNow();
     const metas=await getMeta(),M=metas[WN_FORM],S=metas[src.form_file];
     if(!M||!forms.some(f=>f.file===WN_FORM)){toast('The blank Warning Notice is missing - restore it under Blank forms',true);return;}
-    let n=certs.find(c=>c.form_file===WN_FORM&&c.status!=='completed'&&(c.from_ref===src.created||(!!src.cert_no&&c.from_cert===src.cert_no)));
+    let n=certs.find(c=>c.form_file===WN_FORM&&!isIssued(c)&&(c.from_ref===src.created||(!!src.cert_no&&c.from_cert===src.cert_no)));
     if(!n){
       const id=await createCert({form:WN_FORM,cust:src.customer_id,eng:src.engineer_id,date:''});
       n=certs.find(c=>c.id===id);n.from_ref=src.created;n.customer_name=n.customer_name||src.customer_name;
@@ -100,8 +100,8 @@ async function startWarningNotice(w,cls){
     if(!r){toast('That Warning Notice is full. Mark it completed, then start another.',true);go('cert/'+n.id);return;}
     const set=(k,v)=>{if(v)n.vals[k]=v;};
     set('u'+r+'_1',w.loc);set('u'+r+'_2',w.app);set('u'+r+'_3',fault);set('u'+r+'_4',cls);set(cls==='ID'?'c_1':'c_2',true);
-    n.updated=new Date().toISOString();await put('certs',n);
-    src.warn={...(src.warn||{}),[w.key]:{notice:n.created,cls}};src.updated=n.updated;await put('certs',src);
+    n.updated=new Date().toISOString();await putCert(n);
+    src.warn={...(src.warn||{}),[w.key]:{notice:n.created,cls}};src.updated=n.updated;await putCert(src);
     await loadAll();
     toast('Warning Notice started. Tick what you actually did. Press Back to return.');
     go('cert/'+n.id);

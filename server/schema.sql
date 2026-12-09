@@ -12,3 +12,5 @@ CREATE TABLE IF NOT EXISTS apps(id TEXT PRIMARY KEY, name TEXT NOT NULL, link TE
 CREATE TABLE IF NOT EXISTS keys(code TEXT PRIMARY KEY, app TEXT NOT NULL, person TEXT NOT NULL, created TEXT NOT NULL, claimed TEXT, account INTEGER, devices INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0, last_seen TEXT);
 CREATE INDEX IF NOT EXISTS keys_account ON keys(account);
 CREATE TABLE IF NOT EXISTS passes(token_hash TEXT PRIMARY KEY, code TEXT NOT NULL, created TEXT);
+-- certificate prefixes, one business each. Kept even if the account is deleted, so numbers are never repeated.
+CREATE TABLE IF NOT EXISTS prefixes(prefix TEXT PRIMARY KEY, owner TEXT NOT NULL, created TEXT);

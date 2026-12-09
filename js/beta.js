@@ -21,6 +21,7 @@ const TERMS_TEXT=[
     'Dan gets a phone alert when someone joins or reports a problem. The alert holds no names or details.']],
   ['Leaving',[
     'Sync & beta, Delete my online account removes your account and online copy. Records on your own devices stay there, and the app locks.',
+    'Your certificate prefix stays reserved, so no one else can ever issue your numbers. It is kept with a scrambled form of your email address.',
     'Earlier copies of changed or deleted records, and problem reports, are removed after about 90 days.',
     'Questions, or to ask for your records or their removal: Dan Lewis, '+BETA_CONTACT]]];
 function termsBody(){
