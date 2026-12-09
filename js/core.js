@@ -34,8 +34,8 @@ const ls={get(k){try{return localStorage.getItem('gzpc_'+k);}catch(e){return nul
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector('script[data-src="'+src+'"]'))return res();const s=el('script',{src,'data-src':src});s.onload=res;s.onerror=()=>{s.remove();rej(new Error('Could not load '+src));};document.head.append(s);});}
 
 /* ---------- storage (IndexedDB). Its own name, so it never touches other apps' data ---------- */
-const dbp=new Promise((res,rej)=>{const r=indexedDB.open('gazsafe-pc',1);
-  r.onupgradeneeded=()=>{const d=r.result;for(const s of['customers','users','forms','certs'])d.createObjectStore(s,{keyPath:'id',autoIncrement:true});d.createObjectStore('company',{keyPath:'id'});d.createObjectStore('kv');};
+const dbp=new Promise((res,rej)=>{const r=indexedDB.open('gazsafe-pc',2);
+  r.onupgradeneeded=()=>{const d=r.result,have=n=>d.objectStoreNames.contains(n);for(const s of['customers','users','forms','certs','photos'])if(!have(s))d.createObjectStore(s,{keyPath:'id',autoIncrement:true});if(!have('company'))d.createObjectStore('company',{keyPath:'id'});if(!have('kv'))d.createObjectStore('kv');};
   r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
 const rq=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
 /* resolves only when the change is really written */
@@ -60,6 +60,7 @@ async function loadAll(){
   company=(await getAll('company'))[0]||emptyCo();
   forms=(await getAll('forms')).sort(byName);
   certs=(await getAll('certs')).sort((a,b)=>(b.updated||'').localeCompare(a.updated||''));
+  if(typeof loadPhotos==='function')await loadPhotos();
 }
 let metaCache=null;
 async function getMeta(){if(metaCache)return metaCache;const r=await fetch('forms/forms-meta.json');if(!r.ok)throw new Error('Could not load the form layouts');metaCache=await r.json();

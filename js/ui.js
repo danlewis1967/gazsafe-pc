@@ -233,8 +233,8 @@ function renderDashboard(root){
   const files=card('Your files',el('div',{class:'pad'},
     el('div',{class:'kv'},icon('folder'),' ',folder.dir?folder.dir.name+(folder.ok?'':' (paused)'):folder.canUse?'No folder chosen yet':'This browser saves to Downloads'),
     el('p',{class:'muted',text:'PDFs are saved in one folder per customer. Last backup: '+(last?new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'never')}),
-    el('div',{class:'bar'},folder.dir&&folder.ok?btn('Back up now','',async()=>{await writeData();toast('Backup written to your folder');render();}):btn('Download backup','',async()=>{await makeBackupDownload();render();}),folder.canUse?btn(folder.dir?'Change folder':'Choose folder','',chooseFolder):null)));
-  root.append(el('div',{class:'split wide-left'},tbl,el('div',{class:'stack'},card('Recent certificates',recent),files)));
+    el('div',{class:'bar'},folder.dir&&folder.ok?btn('Back up now','',async()=>{await writeData();toast('Backup written to your folder');render();}):btn('Download backup','',async()=>{await makeBackupDownload();render();}),folder.canUse?btn(folder.dir?'Change folder':'Choose folder','',chooseFolder):null,btn('Back up to the cloud','',cloudHelp,'folder'))));
+  root.append(el('div',{class:'split wide-left'},tbl,el('div',{class:'stack'},card('Recent certificates',recent),card('Last year\u2019s paper certificate',el('div',{class:'pad'},el('p',{class:'muted',text:'Take a photo of a printed certificate, or choose a PDF. The customer and appliances are filled in for you to check.'}),el('div',{class:'bar'},btn('Scan a certificate','',scanFlow,'file')))),files)));
   if(isMobile())root.append(el('p',{class:'muted',text:'GazSafe PC · Version '+APP_VERSION}));
 }
 
@@ -304,7 +304,7 @@ function renderCustomers(root,id){
   const active=customers.filter(c=>c.active!==0).length;
   const list=el('div');
   const alone=isMobile()&&(id==='new'||sel);
-  if(!alone)root.append(header('Customers',active+' active',searchBox('Search name, address, postcode, phone',custQ,v=>{custQ=v;draw();}),btn('Import','',()=>importFlow(),'imp'),btn('Add customer','primary',()=>go('customers/new'),'plus')));
+  if(!alone)root.append(header('Customers',active+' active',searchBox('Search name, address, postcode, phone',custQ,v=>{custQ=v;draw();}),btn('Import','',()=>importFlow(),'imp'),btn('Find duplicates','',duplicatesSheet,'merge'),btn('Add customer','primary',()=>go('customers/new'),'plus')));
   const lastFor=new Map(),dueFor=new Map();
   certs.forEach(c=>{if(c.customer_id&&!c.undated&&(c.date||'')>(lastFor.get(c.customer_id)||''))lastFor.set(c.customer_id,c.date);});
   dueList().forEach(c=>{if(c.customer_id&&!dueFor.has(c.customer_id))dueFor.set(c.customer_id,c);});
@@ -340,9 +340,10 @@ function customerDetail(c){
     kv('Job address',c.job_address||c.job_postcode?[c.job_name,c.job_address,c.job_postcode,c.job_phone].filter(Boolean).join('\n'):'Same as above'),kv('Account ref.',c.account_ref),kv('Last issue date',fmtD(c.last_issue)),kv('Notes',c.notes),mail,
     el('div',{class:'bar'},btn('Create form for this customer','primary wide',()=>newCertificate({cust:c.id}),'plus')),
     el('div',{class:'bar'},btn('Edit','',()=>{editing=c.id;render();},'edit'),
+      btn('Merge with…','',()=>pickMergePartner(c),'merge'),
       btn(c.active===0?'Restore':'Archive','',async()=>{c.active=c.active===0?1:0;await put('customers',c);await loadAll();toast(c.active?'Customer restored':'Customer archived');render();}),
       btn('Delete','danger',async()=>{if(!await confirmX('Permanently delete "'+c.name+'"? This cannot be undone. Archive keeps them but hides them. Their certificates are kept.','Delete',true))return;await del('customers',c.id);await loadAll();toast('Customer deleted');go('customers');},'trash')),
-    el('h3',{text:'Certificates'}),hist,
+    customerScansSection(c),customerPhotoSection(c),el('h3',{text:'Certificates'}),hist,
     el('p',{class:'muted',text:'Customer no. '+c.id+(c.date_added?' · added '+fmtD(c.date_added):'')}));
 }
 function customerForm(c){
@@ -511,6 +512,73 @@ function renderCompany(root){
   root.append(el('div',{class:'split even'},coForm,uForm),numbersCard());
 }
 
+
+/* ---------- BACKUP TO YOUR CLOUD (via a folder you choose) ---------- */
+const CLOUD_STEPS={
+  'OneDrive':[
+    'Open File Explorer (Windows) or Finder (Mac) and look for the OneDrive folder. On Windows it is in the left-hand list.',
+    'Inside OneDrive, make a new folder called GazSafe (right-click, New, Folder).',
+    'Come back here, press "Choose folder" and pick that GazSafe folder inside OneDrive.',
+    'Check it is copying: the small cloud icon next to the folder shows green ticks when it is safely online.'],
+  'Google Drive':[
+    'Install "Google Drive for desktop" from Google if you have not (it makes a Google Drive folder on this computer).',
+    'Open the Google Drive folder and make a new folder called GazSafe inside "My Drive".',
+    'Come back here, press "Choose folder" and pick that GazSafe folder.',
+    'Check it is copying: the Google Drive icon near the clock shows "Up to date" when everything is online.'],
+  'Dropbox':[
+    'Install the Dropbox app if you have not (it makes a Dropbox folder on this computer).',
+    'Inside Dropbox, make a new folder called GazSafe.',
+    'Come back here, press "Choose folder" and pick that GazSafe folder.',
+    'Check it is copying: a green tick shows on the folder when it is saved online.'],
+  'iCloud Drive':[
+    'On a Mac, open Finder and click iCloud Drive in the left-hand list. On Windows, install "iCloud for Windows" and tick iCloud Drive.',
+    'Inside iCloud Drive, make a new folder called GazSafe.',
+    'Come back here, press "Choose folder" and pick that GazSafe folder.',
+    'Check it is copying: no little cloud-with-arrow icon beside the folder means it has finished uploading.']
+};
+function cloudHelp(){
+  sheet('Back up to the cloud',(sh,close)=>{
+    let mode=ls.get('cloudHelpMode')||'quick';
+    const body=el('div',{class:'stack'});
+    const draw=()=>{
+      body.replaceChildren();
+      body.append(el('div',{class:'bar'},
+        btn('Quick',mode==='quick'?'primary':'',()=>{mode='quick';ls.set('cloudHelpMode',mode);draw();}),
+        btn('Step by step',mode==='guided'?'primary':'',()=>{mode='guided';ls.set('cloudHelpMode',mode);draw();})));
+      if(!folder.canUse){
+        body.append(el('p',{text:'This browser cannot save into a folder by itself. Use "Share backup", then pick Save to Files, Google Drive or OneDrive from the menu that opens. Do this every week or so.'}),
+          btn('Share backup','primary',shareBackup));
+        return;
+      }
+      if(mode==='quick'){
+        body.append(el('p',{text:'Pick a folder that lives inside OneDrive, Google Drive, Dropbox or iCloud Drive. GazSafe saves your backup there and your cloud app copies it online by itself.'}),
+          el('p',{class:'muted',text:'Nothing is sent by GazSafe. The copy goes to your own cloud account.'}),
+          btn(folder.dir?'Change folder':'Choose folder','primary',()=>{close();chooseFolder();},'folder'));
+      }else{
+        body.append(el('p',{text:'Which cloud do you use?'}));
+        const steps=el('div',{class:'stack'});
+        const bar=el('div',{class:'bar'});
+        Object.keys(CLOUD_STEPS).forEach(name=>bar.append(btn(name,'',()=>{
+          steps.replaceChildren(el('h4',{text:name}),el('ol',{},...CLOUD_STEPS[name].map(t=>el('li',{text:t}))),
+            btn(folder.dir?'Change folder':'Choose folder','primary',()=>{close();chooseFolder();},'folder'),
+            el('p',{class:'muted',text:'To get your records back on a new computer: install the same cloud app, wait for the GazSafe folder to appear, then in GazSafe choose that folder. The latest backup is found and offered automatically.'}));
+        })));
+        body.append(bar,steps,el('p',{class:'muted',text:'Not sure? Choose OneDrive on Windows, iCloud Drive on a Mac, or any you already use. If you use none, "Quick" still works with any folder; keep a copy on a USB stick too.'}));
+      }
+    };
+    draw();sh.append(body);
+  });
+}
+async function shareBackup(){
+  try{
+    await saveCertNow();
+    const file=new File([JSON.stringify(backupData(await currentData(true)))],backupName(),{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'GazSafe backup'});markBackup();toast('Backup shared');}
+    else{await makeBackupDownload();toast('Backup downloaded. Open your Downloads and save it to your cloud.');}
+  }catch(e){if(e.name!=='AbortError')toast('Could not share: '+e.message,true);}
+  render();
+}
+
 /* ---------- IMPORT & BACKUP ---------- */
 async function renderData(root){
   root.append(header('Import & backup',signedIn()?'Your records are on this device and synced to your account. Keep backups too.':'Your records are kept on this device. Keep backups.'));
@@ -527,7 +595,7 @@ async function renderData(root){
   const fold=card('Your folder',el('div',{class:'pad'},
     el('div',{class:'kv'},icon('folder'),' ',folder.dir?folder.dir.name+(folder.ok?'':' (paused)'):folder.canUse?'No folder chosen':'This browser saves to your Downloads folder (Chrome can use your own folder)'),
     el('p',{class:'muted',text:'PDFs go in Certificates, one subfolder per customer. Backups go in Backups (one a day, the last 30 kept). Note: if you pick a OneDrive or iCloud folder, Windows or macOS will copy it online.'}),
-    el('div',{class:'bar'},folder.canUse?btn(folder.dir?'Change folder':'Choose folder','primary',chooseFolder,'folder'):null,folder.dir&&!folder.ok?btn('Allow saving','',reconnectFolder):null)));
+    el('div',{class:'bar'},folder.canUse?btn(folder.dir?'Change folder':'Choose folder','primary',chooseFolder,'folder'):null,folder.dir&&!folder.ok?btn('Allow saving','',reconnectFolder):null,btn('Back up to the cloud','',cloudHelp))));
   let persisted='unknown';try{persisted=(await navigator.storage.persisted())?'protected':'not protected - keep backups';}catch(e){}
   const info=card('This computer',el('div',{class:'pad'},
     el('div',{class:'kv',text:customers.length+' customers · '+users.length+' engineer(s) · '+forms.length+' forms · '+certs.length+' certificates'}),

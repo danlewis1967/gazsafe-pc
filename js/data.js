@@ -35,7 +35,7 @@ const statusText=c=>({completed:'Completed',amended:'Amended',void:'Void'}[c.sta
 const statusCls=c=>({completed:'ok',amended:'soon',void:'over'}[c.status]||'draft');
 const certLabel=c=>c.cert_no||('DRAFT'+(c.copy?' (copy)':''));
 /* once issued, only these may still change */
-const AFTER_ISSUE=['job_ref','scheme_ref','warn','updated'];
+const AFTER_ISSUE=['job_ref','scheme_ref','warn','updated','photo_refs'];
 /* The one way a certificate on screen is saved. Read and write share a transaction, so a second window that
    still shows the draft cannot write over a certificate that has since been issued. */
 async function putCert(cert){
@@ -224,13 +224,13 @@ window.addEventListener('beforeunload',e=>{if(live&&live.dirty){saveCertNow();e.
 /* ---------- backup (a fixed layout, so older backup files can still be read) ---------- */
 function backupData(src){
   const co={...src.company,logo:src.company.logo&&src.company.logo.length?u8ToB64(src.company.logo):''};
-  return{app:'GazSafe Forms',version:2,exported:new Date().toISOString(),customers:src.customers,users:src.users,company:co,/* built-in blanks stay out: the app has its own, with its own box positions */forms:src.forms.filter(f=>!f.rev).map(f=>({name:f.name,file:f.file,added:f.added,data:u8ToB64(f.bytes)})),certs:src.certs};
+  return{app:'GazSafe Forms',version:2,exported:new Date().toISOString(),customers:src.customers,users:src.users,company:co,/* built-in blanks stay out: the app has its own, with its own box positions */forms:src.forms.filter(f=>!f.rev).map(f=>({name:f.name,file:f.file,added:f.added,data:u8ToB64(f.bytes)})),certs:src.certs,photos:src.photos||[]};
 }
-async function currentData(){return{customers:await getAll('customers'),users:await getAll('users'),company:(await getAll('company'))[0]||emptyCo(),forms:await getAll('forms'),certs:await getAll('certs')};}
+async function currentData(withPhotos){return{photos:withPhotos?await photosForBackup():[],customers:await getAll('customers'),users:await getAll('users'),company:(await getAll('company'))[0]||emptyCo(),forms:await getAll('forms'),certs:await getAll('certs')};}
 const backupName=()=>'GazSafe-Forms-backup-'+today()+'.json';
 async function markBackup(){ls.set('lastBackup',new Date().toISOString());}
 async function afterRestore(data){for(const c of data.certs||[])if(!c.own_no)await noteNumber(c.cert_no);await loadAll();await seedForms();}
-async function makeBackupDownload(){await saveCertNow();download(new Blob([JSON.stringify(backupData(await currentData()))],{type:'application/json'}),backupName());markBackup();toast('Backup file saved to your Downloads folder');}
+async function makeBackupDownload(){await saveCertNow();download(new Blob([JSON.stringify(backupData(await currentData(true)))],{type:'application/json'}),backupName());markBackup();toast('Backup file saved to your Downloads folder');}
 
 /* ---------- your folder (Chrome and Edge) ---------- */
 const folder={canUse:'showDirectoryPicker' in window,dir:null,ok:false};

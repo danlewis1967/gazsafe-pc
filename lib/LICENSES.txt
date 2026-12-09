@@ -204,3 +204,11 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+======================================================================
+Tesseract.js 5 and Tesseract OCR engine and English language data, pdf.js 3.11
+======================================================================
+Used for reading scanned certificates on this device. Apache License 2.0
+(http://www.apache.org/licenses/LICENSE-2.0). They run on your own device; nothing is sent anywhere.
+Copyright the Tesseract.js contributors, Google/the Tesseract OCR authors, and Mozilla (pdf.js).
+Software distributed under the License is distributed on an "AS IS" BASIS, without warranties or conditions of any kind.

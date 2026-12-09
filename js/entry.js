@@ -446,6 +446,7 @@ async function renderEntry(root,id){
   root.append(head);
   root.append(...stateNotes(cert));
   warnAttach(cert,head);
+  root.append(photoCard(cert));
   const dl=(i,values)=>{const d=el('datalist',{id:i});[...new Set(values)].forEach(v=>d.append(el('option',{value:v})));root.append(d);};
   const used=k=>certs.flatMap(c=>Object.entries(c.vals||{}).filter(([n])=>n.endsWith('.'+k)).map(([,v])=>v)).filter(v=>typeof v==='string'&&v);
   dl('dl_loc',LOCS.concat(used('location')));dl('dl_type',TYPES.concat(used('type')));dl('dl_make',used('make').sort());
