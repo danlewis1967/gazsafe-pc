@@ -161,7 +161,7 @@ async function importEasyInvoice(zipBytes){
     c.email=(d[26]||'').trim();c.notes=(d[22]||'').trim();c.account_ref=(d[17]||'').trim();
     let del=cleanLines(d[27]);if(del.length){const jm=PC.exec(del.join(' '));if(jm){c.job_postcode=(jm[1]+' '+jm[2]).toUpperCase();del=del.map(l=>l.replace(PCg,'').replace(/^[ ,]+|[ ,]+$/g,'')).filter(Boolean);}c.job_address=del.join('\n');}
     list.push(c);});
-  /* the plumber's own business details */
+  /* the engineer's own business details */
   const bs={};qall(src,'select uidSetting s,settingValue v from businessSetting where uidBusiness=1 and uidSetting in (19,26,102)').forEach(r=>bs[r.s]=r.v||'');
   const ident=cleanLines(bs[19]);let co=null;
   if(ident.length){const m=/^(.*?)\s+T\/As?\s+(.*)$/i.exec(ident[0]);const pcIdx=ident.findIndex(l=>PC.test(l));
@@ -207,7 +207,7 @@ function restoreBackup(data){
       const cmap=await merge('customers',chosen,replace?[]:customers,dupKey);
       const umap=await merge('users',data.users||[],replace?[]:users,u=>(u.full_name||'').toLowerCase());
       const hf=new Set(replace?[]:forms.map(f=>f.name));await bulkPut('forms',(data.forms||[]).filter(f=>!hf.has(f.name)).map(f=>({name:f.name,file:f.file||'',added:f.added||today(),bytes:b64ToU8(f.data)})));
-      {const ck=c=>[c.cert_no||c.created,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',wanted.filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
+      {const ck=c=>[(c.own_no?c.created:c.cert_no)||c.created,c.form_file,c.date,(c.customer_name||'').toLowerCase()].join('|');const hc=new Set(replace?[]:certs.map(ck));await bulkPut('certs',wanted.filter(c=>!hc.has(ck(c))).map(c=>({...strip(c),customer_id:cmap.get(c.customer_id)??null,engineer_id:umap.get(c.engineer_id)??null,renewed_from:null})));}
       if(data.company&&(replace||!company.company_name)){const c={...emptyCo(),...data.company,id:1,logo:data.company.logo?b64ToU8(data.company.logo):null};await put('company',c);}
       else if(data.company&&data.company.cert_prefix&&!company.cert_prefix)await put('company',{...company,cert_prefix:data.company.cert_prefix,id:1});
       await afterRestore(data);await loadAll();close();

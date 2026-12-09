@@ -152,7 +152,7 @@ async function mergeIssued(mine,myText,theirText,iChanged){
     await addAs(unstable(myText),{});toast('Completed on two devices: '+m.cert_no+' and '+t.cert_no+'. Void the one you did not give out.',true);return theirText;}
   if(mi&&ti){ /* the same certificate: the further along of the two wins, references are taken from either */
     const[win,lose]=rank(t)>=rank(m)?[t,m]:[m,t],out={...win};
-    for(const k of['job_ref','scheme_ref','replaced_by','warn'])if(!out[k]&&lose[k])out[k]=lose[k];
+    for(const k of['job_ref','scheme_ref','replaced_by','replaced_by_ref','warn'])if(!out[k]&&lose[k])out[k]=lose[k];
     return stable(out);}
   const done=mi?m:t,draft=mi?t:m,draftText=mi?theirText:myText;
   if(differs&&(mi||iChanged)){ /* keep what was typed on the other device, as a separate draft */

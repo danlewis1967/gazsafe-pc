@@ -3,10 +3,12 @@
 const TERMS='2';
 const BETA_CONTACT='danlewis1967@duck.com';
 const TERMS_TEXT=[
+  ['What this app is',[
+    RECORD_ONLY]],
   ['This is a test (Beta) version',[
     'GazSafe is still being tested. It can have mistakes, stop working or lose records.',
     'Check every certificate carefully before you give it to anyone. You are responsible for what it says.',
-    'Safety warnings are only a prompt. Their limits are not yet confirmed, and they do not catch every fault. No warning does not mean it is safe.',
+    'Safety warnings are only a reminder, not advice. Their limits are not yet confirmed, and they do not catch every fault. No warning does not mean it is safe.',
     'Keep your own paper or manual records, and your own copies of PDFs, if necessary. Do not rely on this app as your only record.']],
   ['Where your records are kept',[
     'Your records are kept on this device. The app works with no signal.',
@@ -18,7 +20,7 @@ const TERMS_TEXT=[
     'You remain responsible for your customers’ information under UK data protection law (GDPR). Only add it to this test if you are happy it can be handled this way.']],
   ['Problem reports',[
     'If the app hits an error it sends a short report: the error, the app version, the type of device and browser, and the screens used just before. Customer details are removed automatically before it is sent.',
-    'Dan gets a phone alert when someone joins or reports a problem. The alert holds no names or details.']],
+    'Dan gets a phone alert when an engineer joins or reports a problem. The alert holds no names or details.']],
   ['Leaving',[
     'Sync & beta, Delete my online account removes your account and online copy. Records on your own devices stay there, and the app locks.',
     'Your certificate prefix stays reserved, so no one else can ever issue your numbers. It is kept with a scrambled form of your email address.',

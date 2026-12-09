@@ -236,3 +236,4 @@ body.locked #side{display:none}body.locked #page{margin-left:0;grid-column:1/-1}
 .pf.numline{position:absolute;background:#999}
 .pf.stamp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-33deg);white-space:nowrap;font:700 5.6cqw Helvetica,Arial,sans-serif;color:rgba(190,25,25,.22);pointer-events:none}
 .formview .fpage [inert],.sec .pad[inert]{opacity:.75}
+.warnnote{margin:6px 12px}

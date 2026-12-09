@@ -447,7 +447,7 @@ function fieldSet(spec,values,inputs){
   return g;
 }
 function numbersCard(){
-  const pre=el('input',{type:'text',value:company.cert_prefix||'',maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. PLUMB',id:'cert_prefix'});
+  const pre=el('input',{type:'text',value:company.cert_prefix||'',maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. ACME',id:'cert_prefix'});
   const letter=el('select',{'aria-label':'Letter for this device'});'PLWMDRST'.split('').forEach(x=>letter.append(el('option',{value:x,text:x})));letter.value=settings.letter;
   const nextEl=el('b'),show=()=>nextEl.textContent=nextCertNo(pre.value);
   pre.oninput=show;letter.onchange=async()=>{settings.letter=letter.value;await saveSettings();show();};
@@ -472,7 +472,7 @@ async function needPrefix(){
   if(have&&company.cert_prefix_ok===prefixStamp(have))return true;
   if(have&&navigator.onLine&&await claimPrefix(have))return true;
   return !!await ask('Choose your certificate prefix',(sh,pick)=>{
-    const i=el('input',{type:'text',value:have,maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. PLUMB'}),next=el('b'),show=()=>next.textContent=nextCertNo(i.value,live&&live.cert.form_file);
+    const i=el('input',{type:'text',value:have,maxlength:'16',autocomplete:'off',autocapitalize:'characters',placeholder:'e.g. ACME'}),next=el('b'),show=()=>next.textContent=nextCertNo(i.value,live&&live.cert.form_file);
     i.oninput=show;show();
     const ok=btn('Use this prefix','primary',async()=>{const v=cleanPrefix(i.value);if(!v){toast('Type a prefix using letters or numbers',true);i.focus();return;}ok.disabled=true;if(await claimPrefix(v))pick(v);else ok.disabled=false;});
     i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok.click();}};
@@ -582,12 +582,14 @@ function renderHelp(root){
     MOD+' + Enter: next section',MOD+' + S: save the PDF',MOD+' + P: print')));
   const numberHelp=card('Certificate numbers',pad(list(
     'Set your prefix under Company & engineer. It is yours alone, and reserving it needs a signal once.',
-    'A number looks like PLUMB-CP12-26-P-0001: your prefix, the form, the year, this device\u2019s letter and a count that never restarts.',
+    'A number looks like ACME-CP12-26-P-0001: your prefix, the form, the year, this device\u2019s letter and a count that never restarts.',
     'A new certificate is a DRAFT and prints stamped DRAFT - NOT A CERTIFICATE. The number is given when you press Mark completed.',
     'A completed certificate is locked. To correct it press Amend: you get a new certificate, with a new number, that says which one it replaces. To cancel it press Void.',
-    'Numbers are never used twice. A completed certificate cannot be deleted.',
+    'Automatic numbers are never used twice. A completed certificate cannot be deleted.',
     'Press Mark completed before you print or send the customer their copy.',
-    'Job and scheme references can be added at any time. They are not printed.')));
+    'Job and scheme references can be added at any time. They are not printed.',
+    ...(OWN_NUMBER?['Beta only: Own number lets the engineer type a number on a draft. It is not advised, and it is the engineer\u2019s responsibility.']:[]))));
+  const whatHelp=card('What this app is',pad(el('p',{text:RECORD_ONLY})));
   const syncHelp=card('Sync between devices',pad(list(
     'Changes sync by themselves when there is a signal. With no signal, carry on: they sync later.',
     'Leave the app open for a few seconds after finishing, so it can send your work.',
@@ -600,7 +602,7 @@ function renderHelp(root){
     'Works offline: open it once with the internet on first.',
     'Check for a new version under Import & backup, Check for app update.')),
     pad(el('p',{class:'muted',text:'Version '+APP_VERSION+' ('+APP_BUILT+')'})));
-  root.append(el('div',{class:'split even'},el('div',{class:'stack'},why,phone,syncHelp,browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
+  root.append(el('div',{class:'split even'},el('div',{class:'stack'},whatHelp,numberHelp,why,phone,syncHelp,browser,start,remindHelp),el('div',{class:'stack'},folderHelp,keys,trouble)));
 }
 
 /* ---------- start up, updates, offline ---------- */

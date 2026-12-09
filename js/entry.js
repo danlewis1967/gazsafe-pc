@@ -431,14 +431,15 @@ async function renderEntry(root,id){
       main=btn('Mark completed','primary',async()=>{main.disabled=true;try{await completeCert(cert,meta);}finally{main.disabled=false;}},'check');
       extra=btn('','icon',async()=>{if(await deleteCert(cert))go('certificates');},'trash');extra.setAttribute('aria-label','Delete this draft');extra.title='Delete this draft';
     }else{
-      main=cert.replaced_by?btn('Open replacement','primary',()=>openNumber(cert.replaced_by),'file'):btn(cert.status==='void'?'Reissue':'Amend','primary',async()=>{
+      main=cert.replaced_by?btn('Open replacement','primary',()=>openNumber(cert.replaced_by,cert.replaced_by_ref),'file'):btn(cert.status==='void'?'Reissue':'Amend','primary',async()=>{
         try{await saveCertNow();go('cert/'+await amendCert(cert));}catch(e){console.error(e);toast('Could not do that: '+e.message,true);}},'edit');
       if(cert.status!=='void')extra=btn('Void','danger',()=>askVoid(cert),'x');
     }
+    const own=OWN_NUMBER&&!issued?btn(cert.own_no?'Change number':'Own number','',()=>askOwnNumber(cert,meta),'edit'):null;
     return el('div',{class:'bar actions'},
       btn('Back','',()=>history.length>1?history.back():go('certificates'),'back'),
       btn(formView?'Quick entry':'Form view','',async()=>{await saveCertNow();ls.set('view',formView?'quick':'form');render();},formView?'edit':'file'),
-      btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),main,extra);
+      btn('View PDF','',()=>viewPdf(cert),'file'),btn('Print','',()=>viewPdf(cert,true),'print'),btn('Save PDF','',()=>savePdf(cert),'folder'),own,main,extra);
   };
   const head=el('header',{class:'pagehead entry'},el('div',{},title,sub),actions());
   headText();
@@ -483,16 +484,49 @@ async function renderEntry(root,id){
   if(keepY)window.scrollTo(0,keepY);
 }
 /* jump to another certificate by its number */
-function openNumber(no){const c=certs.find(x=>x.cert_no===no);if(c)go('cert/'+c.id);else toast('Certificate '+no+' is not on this device',true);}
+function openNumber(no,ref){const c=certs.find(x=>ref&&x.created===ref)||certs.find(x=>x.cert_no===no);if(c)go('cert/'+c.id);else toast('Certificate '+no+' is not on this device',true);}
 function stateNotes(cert){
   const out=[],note=(cls,text,button)=>out.push(el('div',{class:'statenote '+cls,role:'status'},el('span',{text}),button));
-  const link=(no,label)=>btn(label,'small',()=>openNumber(no));
+  const link=(no,ref,label)=>btn(label,'small',()=>openNumber(no,ref));
   if(cert.status==='void')note('void','VOID. '+(cert.void_reason||'')+' (voided '+fmtD(cert.voided_at)+(cert.voided_by?' by '+cert.voided_by:'')+'). The number stays used.');
   else if(cert.status==='amended')note('amended','Replaced by '+cert.replaced_by+'. Give people the new one.');
   else if(cert.status==='completed')note('done','Completed'+(cert.issued_at?' '+fmtD(cert.issued_at):'')+(cert.issued_by?' by '+cert.issued_by:'')+'. Locked: to correct it press Amend, to cancel it press Void.');
-  if(cert.status==='void'&&cert.replaced_by)note('amended','Reissued as '+cert.replaced_by+'.',link(cert.replaced_by,'Open it'));
-  if(cert.amends)note('amended',(isIssued(cert)?'Replaces ':'This draft will replace ')+cert.amends+'.'+(isIssued(cert)?'':' It gets its own number when completed. Signatures need signing again.'),link(cert.amends,'Open the original'));
+  if(cert.status==='void'&&cert.replaced_by)note('amended','Reissued as '+cert.replaced_by+'.',link(cert.replaced_by,cert.replaced_by_ref,'Open it'));
+  if(cert.amends)note('amended',(isIssued(cert)?'Replaces ':'This draft will replace ')+cert.amends+'.'+(isIssued(cert)?'':' It gets its own number when completed. Signatures need signing again.'),link(cert.amends,cert.amends_ref,'Open the original'));
+  if(cert.own_no&&!isIssued(cert))note('amended','Number '+cert.cert_no+' was typed by the engineer.');
   return out;
+}
+/* BETA override: a warning first, then the engineer's own number. Drafts only. */
+function askOwnNumber(cert,meta){
+  const apply=async no=>{
+    cert.cert_no=no;
+    if(no){const eng=users.find(u=>u.id===cert.engineer_id);Object.assign(cert,{own_no:true,own_no_at:new Date().toISOString(),own_no_by:(eng&&eng.full_name)||''});}
+    else{delete cert.own_no;delete cert.own_no_at;delete cert.own_no_by;}
+    numberBoxes(meta).forEach(b=>cert.vals[b]=no||'DRAFT');
+    live.dirty=true;await saveCertNow();render();
+  };
+  const typeIt=()=>sheet('Your own number',(sh,close)=>{
+    const i=el('input',{type:'text',value:cert.own_no?cert.cert_no:'',maxlength:'25',autocomplete:'off',autocapitalize:'characters','aria-label':'Certificate number'});
+    const use=btn('Use this number','primary',async()=>{
+      const no=cleanOwnNo(i.value);if(!no||no==='DRAFT'){toast('Type a number',true);i.focus();return;}
+      const same=sameNumber(cert,no)[0];
+      if(same&&!await confirmX(no+' is already on a '+same.form_name+' for '+(same.customer_name||'no customer')+'. Two certificates with one number can look like one was swapped or faked. The engineer is responsible if you use it again.','Use it anyway',true))return;
+      close();await apply(no);toast('Number set: '+no);
+    });
+    sh.append(labelled('Certificate number',i),el('div',{class:'bar end'},cert.own_no?btn('Use automatic number','',async()=>{close();await apply('');}):null,btn('Cancel','',close),use));
+    i.focus();
+  });
+  sheet('Typing your own number is not advised',(sh,close)=>{
+    const tick=el('input',{type:'checkbox'}),next=btn('Continue','primary',()=>{close();typeIt();});
+    next.disabled=true;tick.onchange=()=>next.disabled=!tick.checked;
+    sh.append(el('p',{text:'This is available during the beta test. Before you use it:'}),
+      el('ul',{},...['Two certificates could get the same number. In a dispute that can look like one was swapped or faked.',
+        'The app cannot check numbers used on paper, or on a device that has not synced.',
+        'It may be harder to find the right certificate later.'].map(t=>el('li',{text:t}))),
+      el('p',{text:'It is the engineer\u2019s choice and the engineer\u2019s responsibility.'}),
+      el('label',{class:'chk big'},tick,'I understand and accept that responsibility'),
+      el('div',{class:'bar end'},btn('Cancel','',close),next));
+  });
 }
 /* your own job reference, and any number a scheme or authority gives you. Not printed, and can be added at any time. */
 function refsCard(cert){
@@ -505,8 +539,8 @@ async function completeCert(cert,meta){
   if(A.next_due&&!parseD(cert.vals[A.next_due]))gaps.push('the next due date (without it there is no reminder)');
   const left=openWarnings(cert,true);
   if(left.length&&!await confirmX(left.length+' warning'+(left.length===1?'':'s')+' not dealt with: '+left.slice(0,4).map(w=>(w.row?w.row+': ':'')+w.msg).join('  |  ')+(left.length>4?'  | and more':'')+'  Mark as completed anyway?','Mark completed'))return;
-  if(!await needPrefix())return;
-  if(!await confirmX((gaps.length?'Still blank: '+gaps.join(' and ')+'. ':'')+'After this the certificate is locked: it cannot be edited or deleted, only amended or voided. Complete it now?','Mark completed'))return;
+  if(!cert.cert_no&&!await needPrefix())return;
+  if(!await confirmX((gaps.length?'Still blank: '+gaps.join(' and ')+'. ':'')+(cert.own_no?'Number '+cert.cert_no+' was typed by the engineer'+(sameNumber(cert,cert.cert_no).length?' and is ALREADY USED on another certificate':'')+'. ':'')+'After this the certificate is locked: it cannot be edited or deleted, only amended or voided. '+RECORD_ONLY+' Complete it now?','Mark completed'))return;
   live.dirty=true;await saveCertNow();
   try{await lockNumber(cert,meta);}catch(e){console.error(e);return toast('Could not number it: '+e.message,true);}
   toast('Completed. Certificate number '+cert.cert_no);render();

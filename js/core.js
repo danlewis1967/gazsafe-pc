@@ -50,6 +50,7 @@ const kvGet=async k=>rq((await dbp).transaction('kv').objectStore('kv').get(k));
 const kvSet=async(k,v)=>tx('kv',st=>st.put(v,k));
 
 let customers=[],users=[],company=null,forms=[],certs=[];
+const RECORD_ONLY='GazSafe only records the engineer\u2019s decisions. It is not a testing device or an advice system. The engineer is responsible for every reading, result and certificate.';
 const CUST_FIELDS=['name','company','contact_name','address','postcode','phone','email','job_name','job_address','job_postcode','job_phone','landlord_agent','account_ref','notes','last_issue'];
 const emptyCo=()=>({id:1,company_name:'',address:'',postcode:'',phone:'',email:'',website:'',gas_safe_reg_no:'',scheme_reg_no:'',logo:null,logo_mime:'',show_logo:1,show_name:1});
 const byName=(a,b)=>(a.name||'').localeCompare(b.name||'',undefined,{sensitivity:'base'});

@@ -35,6 +35,7 @@ function warnDraw(){
   done.forEach(w=>{const x=warnDone(cert,w),n=x.notice&&certs.find(c=>isNotice(c,x.notice));
     d.append(el('div',{class:'warnrow done'},el('b',{class:'lvl',text:'✓'}),el('span',{text:(w.row?w.row+': ':'')+w.msg+' - '+(x.notice?'on Warning Notice '+(n?certLabel(n):''):x.reason)}),
       el('span',{class:'bar tight'},n?btn('Open notice','small',()=>go('cert/'+n.id)):null,btn('Undo','small',()=>{const c={...cert.warn};delete c[w.key];cert.warn=c;touch();warnDraw();}))));});
+  d.append(el('p',{class:'muted warnnote',text:'Warnings are reminders, not advice. The engineer decides.'}));
   box.append(d);
 }
 function warnGoto(w){
@@ -49,7 +50,7 @@ function warnPopup(w,more){
   sheet(LEVEL[w.level],(sh,close)=>{
     sh.classList.add('warnsheet',w.level);
     sh.append(el('p',{},el('b',{text:[w.row,w.app,w.loc].filter(Boolean).join(' · ')})),el('p',{text:w.msg}));
-    const bar=el('div',{class:'warnacts'});sh.append(bar);
+    const bar=el('div',{class:'warnacts'});sh.append(el('p',{class:'muted',text:'A reminder, not advice. The engineer decides.'}),bar);
     const act=(t,cls,fn)=>bar.append(btn(t,cls,fn));
     const start=cls=>async()=>{close();await startWarningNotice(w,cls);};
     const reason=()=>{
@@ -84,7 +85,7 @@ async function startWarningNotice(w,cls){
     await saveCertNow();
     const metas=await getMeta(),M=metas[WN_FORM],S=metas[src.form_file];
     if(!M||!forms.some(f=>f.file===WN_FORM)){toast('The blank Warning Notice is missing - restore it under Blank forms',true);return;}
-    let n=certs.find(c=>c.form_file===WN_FORM&&!isIssued(c)&&(c.from_ref===src.created||(!!src.cert_no&&c.from_cert===src.cert_no)));
+    let n=certs.find(c=>c.form_file===WN_FORM&&!isIssued(c)&&(c.from_ref?c.from_ref===src.created:(!!src.cert_no&&c.from_cert===src.cert_no)));
     if(!n){
       const id=await createCert({form:WN_FORM,cust:src.customer_id,eng:src.engineer_id,date:''});
       n=certs.find(c=>c.id===id);n.from_ref=src.created;n.customer_name=n.customer_name||src.customer_name;

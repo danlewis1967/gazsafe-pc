@@ -2,7 +2,7 @@
 /* Certificates, numbering, due dates, backups and saving into your chosen folder. */
 
 /* ---------- certificate numbers ----------
-   PREFIX-FORM-YY-LETTER-0001, e.g. PLUMB-CP12-26-P-0001. The prefix belongs to one business (the
+   PREFIX-FORM-YY-LETTER-0001, e.g. ACME-CP12-26-P-0001. The prefix belongs to one business (the
    online service reserves it) and the letter to one of its devices, so two devices with no signal never give out
    the same number. The count never restarts. A number is given only at Mark completed and never changes. */
 let settings={letter:'P',used:{}};
@@ -15,7 +15,7 @@ const NUMBER_RE=/^([A-Z0-9]{1,10})-([A-Z0-9]{2,4})-(\d{2})-([A-Z])-(\d{4,6})$/;
 const formatCertNo=(prefix,code,year,letter,seq)=>[prefix,code,pad(year%100,2),letter,pad(seq,4)].join('-');
 function parseCertNo(no){const m=NUMBER_RE.exec(String(no||'').trim().toUpperCase());return m?{prefix:m[1],form:m[2],year:2000+ +m[3],letter:m[4],seq:+m[5]}:null;}
 /* the highest count already given out for this prefix on this device letter */
-function highest(prefix,letter,list,used){let mx=used[prefix+'-'+letter]||0;list.forEach(c=>{const p=parseCertNo(c.cert_no);if(p&&p.prefix===prefix&&p.letter===letter)mx=Math.max(mx,p.seq);});return mx;}
+function highest(prefix,letter,list,used){let mx=used[prefix+'-'+letter]||0;list.forEach(c=>{const p=c.own_no?null:parseCertNo(c.cert_no); /* typed numbers do not move the count */if(p&&p.prefix===prefix&&p.letter===letter)mx=Math.max(mx,p.seq);});return mx;}
 function nextCertNo(prefix,formFile){
   const p=cleanPrefix(prefix===undefined||prefix===null?company.cert_prefix:prefix)||'YOURPREFIX';
   return formatCertNo(p,formCode(formFile||'Gas-Safety-Record-Template.pdf'),new Date().getFullYear(),settings.letter,highest(p,settings.letter,certs,settings.used)+1);
@@ -23,6 +23,10 @@ function nextCertNo(prefix,formFile){
 /* remember numbers already given out, so losing a certificate never lets its number be used twice */
 async function noteNumber(no){const p=parseCertNo(no);if(!p)return;const k=p.prefix+'-'+p.letter;if((settings.used[k]||0)<p.seq){settings.used[k]=p.seq;await saveSettings();}}
 const numberBoxes=meta=>[meta.auto.cert,...(meta.auto.cert2||[])].filter(Boolean);
+/* BETA: the engineer may type a certificate number instead of using the automatic one. Set to false to remove it. */
+const OWN_NUMBER=true;
+const cleanOwnNo=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9 \-\/.]/g,'').replace(/\s+/g,' ').trim().slice(0,25);
+const sameNumber=(cert,no)=>certs.filter(c=>c.id!==cert.id&&c.cert_no===no);
 
 /* ---------- the life of a certificate: draft, then completed (issued), then perhaps amended or void ---------- */
 const ISSUED=['completed','amended','void'];
@@ -66,7 +70,7 @@ const issuingCompany=cert=>{const s=cert&&isIssued(cert)&&cert.issuer;return s?{
    one at a time (even from two open windows), so a number cannot be given out twice, and pressing twice gets
    the same number back. */
 async function lockNumber(cert,meta){
-  const prefix=cleanPrefix(company.cert_prefix);if(!prefix)throw new Error('choose your certificate prefix first');
+  const prefix=cleanPrefix(company.cert_prefix);if(!prefix&&!cert.cert_no)throw new Error('choose your certificate prefix first');
   const issuer=await companySnapshot(),eng=users.find(u=>u.id===cert.engineer_id),db=await dbp,before={...cert};let st=null,out=null,original=null;
   await new Promise((res,rej)=>{
     const t=db.transaction(['certs','kv'],'readwrite'),store=t.objectStore('certs'),kv=t.objectStore('kv');
@@ -81,10 +85,11 @@ async function lockNumber(cert,meta){
         if(isIssued(saved)){out=saved;return;}
         out={...cert,vals:{...cert.vals}};
         const now=new Date().toISOString();
-        if(!out.cert_no){ /* a draft from an older version already has its number and keeps it */
-          const n=highest(prefix,st.letter,all.result,st.used)+1;
-          if(n>999999){failed=new Error('this prefix has used all its numbers. Choose a new prefix.');t.abort();return;}
+        if(!out.cert_no){ /* a typed number, or one from an older version, is kept */
           const year=new Date().getFullYear(),code=formCode(out.form_file);
+          let n=highest(prefix,st.letter,all.result,st.used)+1;
+          while(all.result.some(x=>x.cert_no===formatCertNo(prefix,code,year,st.letter,n)))n++; /* skip any the engineer typed */
+          if(n>999999){failed=new Error('this prefix has used all its numbers. Choose a new prefix.');t.abort();return;}
           Object.assign(out,{cert_no:formatCertNo(prefix,code,year,st.letter,n),cert_prefix:prefix,cert_form:code,cert_year:year,cert_letter:st.letter,cert_seq:n});
           st.used[prefix+'-'+st.letter]=n;kv.put(st,'settings');
         }
@@ -92,8 +97,8 @@ async function lockNumber(cert,meta){
         Object.assign(out,{status:'completed',updated:now,issued_at:now,issued_by:(eng&&eng.full_name)||'',issued_by_id:out.engineer_id??null,issued_by_account:ls.get('email')||'',issuer});
         delete out.copy;
         store.put(out);
-        if(out.amends){original=all.result.find(x=>x.id!==out.id&&x.cert_no===out.amends)||null;
-          if(original){original={...original,replaced_by:out.cert_no,updated:now};if(original.status!=='void')Object.assign(original,{status:'amended',amended_at:now});store.put(original);}}
+        if(out.amends){original=all.result.find(x=>x.id!==out.id&&x.created===out.amends_ref)||all.result.find(x=>x.id!==out.id&&x.cert_no===out.amends)||null;
+          if(original){original={...original,replaced_by:out.cert_no,replaced_by_ref:out.created,updated:now};if(original.status!=='void')Object.assign(original,{status:'amended',amended_at:now});store.put(original);}}
       };
     };
     t.oncomplete=()=>res();
@@ -127,13 +132,13 @@ async function voidCert(cert,reason){
 /* a new draft that will replace an issued certificate. Signatures are left blank, to be signed again. */
 async function amendCert(cert){
   if(!isIssued(cert)||!cert.cert_no)throw new Error('only a completed certificate can be amended');
-  const open=certs.find(c=>c.amends===cert.cert_no&&!isIssued(c));if(open)return open.id;
+  const open=certs.find(c=>!isIssued(c)&&(c.amends_ref?c.amends_ref===cert.created:c.amends===cert.cert_no));if(open)return open.id;
   if(cert.replaced_by)throw new Error('this one was already replaced by '+cert.replaced_by);
   const meta=(await getMeta())[cert.form_file];if(!meta)throw new Error('that form cannot be filled in the app');
   const vals={...cert.vals};sigNames(meta).forEach(n=>delete vals[n]);
   numberBoxes(meta).forEach(b=>vals[b]='DRAFT');
   const now=new Date().toISOString();
-  const rec={autoCust:false,form_file:cert.form_file,form_name:cert.form_name,customer_id:cert.customer_id,customer_name:cert.customer_name,engineer_id:cert.engineer_id,cert_no:'',amends:cert.cert_no,date:cert.date,undated:!!cert.undated,status:'draft',next_due:cert.next_due||'',vals,warn:cert.warn,job_ref:cert.job_ref||'',scheme_ref:'',created:now,updated:now,renewed_from:cert.id};
+  const rec={autoCust:false,form_file:cert.form_file,form_name:cert.form_name,customer_id:cert.customer_id,customer_name:cert.customer_name,engineer_id:cert.engineer_id,cert_no:'',amends:cert.cert_no,amends_ref:cert.created,date:cert.date,undated:!!cert.undated,status:'draft',next_due:cert.next_due||'',vals,warn:cert.warn,job_ref:cert.job_ref||'',scheme_ref:'',created:now,updated:now,renewed_from:cert.id};
   rec.id=await put('certs',rec);await loadAll();return rec.id;
 }
 
@@ -205,7 +210,7 @@ function saveCertNow(){
     /* the number box is the app's job: it shows DRAFT, then the locked number */
     if(!cert.cert_no&&A.cert&&cert.vals[A.cert]&&cert.vals[A.cert]!=='DRAFT')cert.cert_no=cert.vals[A.cert];
     numberBoxes(meta).forEach(b=>cert.vals[b]=cert.cert_no||'DRAFT');
-    if(!await putCert(cert))return;await noteNumber(cert.cert_no);
+    if(!await putCert(cert))return;if(!cert.own_no)await noteNumber(cert.cert_no);
     const i=certs.findIndex(x=>x.id===cert.id);if(i>=0)certs[i]=cert;
     if(window.onCertSaved)window.onCertSaved(cert);
     if(cur.onSaved)cur.onSaved();
@@ -224,7 +229,7 @@ function backupData(src){
 async function currentData(){return{customers:await getAll('customers'),users:await getAll('users'),company:(await getAll('company'))[0]||emptyCo(),forms:await getAll('forms'),certs:await getAll('certs')};}
 const backupName=()=>'GazSafe-Forms-backup-'+today()+'.json';
 async function markBackup(){ls.set('lastBackup',new Date().toISOString());}
-async function afterRestore(data){for(const c of data.certs||[])await noteNumber(c.cert_no);await loadAll();await seedForms();}
+async function afterRestore(data){for(const c of data.certs||[])if(!c.own_no)await noteNumber(c.cert_no);await loadAll();await seedForms();}
 async function makeBackupDownload(){await saveCertNow();download(new Blob([JSON.stringify(backupData(await currentData()))],{type:'application/json'}),backupName());markBackup();toast('Backup file saved to your Downloads folder');}
 
 /* ---------- your folder (Chrome and Edge) ---------- */
