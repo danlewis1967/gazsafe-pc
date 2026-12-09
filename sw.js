@@ -20,8 +20,6 @@ self.addEventListener('fetch',e=>{
     const hit=await c.match(e.request,{ignoreSearch:true})||(e.request.mode==='navigate'?await c.match('index.html'):null);
     if(hit)return hit;
     const r=await fetch(e.request);
-    /* the reading tools (about 12 MB) are saved the first time they are used, then work offline */
-    if(r.ok&&/\/lib\/(ocr|pdfjs)\//.test(u.pathname)){try{await c.put(e.request,r.clone());}catch(_){}}
     return r;
   })());
 });

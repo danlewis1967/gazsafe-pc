@@ -238,9 +238,4 @@ body.locked #side{display:none}body.locked #page{margin-left:0;grid-column:1/-1}
 .formview .fpage [inert],.sec .pad[inert]{opacity:.75}
 .warnnote{margin:6px 12px}
 
-/* importing a previous certificate */
-.scanrow{border-top:1px solid var(--line);padding:12px 0}.scanrow:first-of-type{border-top:0}
-.scanapp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:8px}.scanapp.off{opacity:.45}
-.scanrow .warn{color:#8A5A00;font-weight:600;margin-left:8px}
 .sheet h4{margin:0 0 8px;font-size:15px}.sheet .card.pad+.card.pad{margin-top:0}
-@media(max-width:700px){.scanapp{grid-template-columns:repeat(2,minmax(0,1fr))}}
