@@ -234,7 +234,7 @@ function renderDashboard(root){
     el('div',{class:'kv'},icon('folder'),' ',folder.dir?folder.dir.name+(folder.ok?'':' (paused)'):folder.canUse?'No folder chosen yet':'This browser saves to Downloads'),
     el('p',{class:'muted',text:'PDFs are saved in one folder per customer. Last backup: '+(last?new Date(last).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'never')}),
     el('div',{class:'bar'},folder.dir&&folder.ok?btn('Back up now','',async()=>{await writeData();toast('Backup written to your folder');render();}):btn('Download backup','',async()=>{await makeBackupDownload();render();}),folder.canUse?btn(folder.dir?'Change folder':'Choose folder','',chooseFolder):null,btn('Back up to the cloud','',cloudHelp,'folder'))));
-  root.append(el('div',{class:'split wide-left'},tbl,el('div',{class:'stack'},card('Recent certificates',recent),card('Last year\u2019s certificate',el('div',{class:'pad'},el('p',{class:'muted',text:'Bring in a previous certificate. The customer and appliances are read from it for you to check.'}),el('div',{class:'bar'},btn('PDF on this device','primary',()=>scanFlow('pdf'),'file'),btn('Import certificate','',()=>scanFlow(),'plus')))),files)));
+  root.append(el('div',{class:'split wide-left'},tbl,el('div',{class:'stack'},card('Recent certificates',recent),card('Last year\u2019s certificate',el('div',{class:'pad'},el('p',{class:'muted',text:'Bringing in certificates made outside GazSafe is coming soon. Your own GazSafe certificates already renew with their appliances filled in.'}),el('div',{class:'bar'},comingSoon('Coming soon')))),files)));
   if(isMobile())root.append(el('p',{class:'muted',text:'GazSafe PC · Version '+APP_VERSION}));
 }
 
@@ -719,3 +719,5 @@ async function boot(){
   });
 }
 window.addEventListener('DOMContentLoaded',boot);
+
+function comingSoon(t){const b=btn(t,'',()=>{},'file');b.disabled=true;b.setAttribute('aria-disabled','true');return b;}

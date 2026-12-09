@@ -348,10 +348,10 @@ async function saveScan(file,st,openNew){
 function customerScansSection(c){
   const mine=photoCache.filter(p=>p.kind==='scan'&&p.cust===c.id).sort((a,b)=>(b.certDate||'').localeCompare(a.certDate||''));
   const sec=el('div',{class:'stack'},el('h3',{text:'Previous records'+(mine.length?' ('+mine.length+')':'')}));
-  if(!mine.length){sec.append(el('p',{class:'muted',text:'Imported certificates appear here.'}));}
+  if(!mine.length){sec.append(el('p',{class:'muted',text:'Importing certificates made outside GazSafe is coming soon.'}));}
   mine.forEach(p=>sec.append(el('div',{class:'card pad'},el('b',{text:p.title}),el('p',{class:'muted',text:(p.certDate?'Certificate dated '+fmtD(p.certDate):'No date read')+' · '+fmtKB(p.size)}),
     el('div',{class:'bar'},btn('Open','',()=>{const u=URL.createObjectURL(p.blob);const a=el('a',{href:u,target:'_blank',rel:'noopener'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);},'file'),
       btn('Delete','danger',async()=>{if(!await confirmX('Delete this scan? This cannot be undone.','Delete',true))return;await del('photos',p.id);await loadPhotos();render();},'trash')))));
-  sec.append(el('div',{class:'bar'},btn('Import certificate','',()=>scanFlow(),'file')));
+  sec.append(el('div',{class:'bar'},comingSoon('Import certificate - coming soon')));
   return sec;
 }
