@@ -196,63 +196,118 @@ function matchCustomers(c){
 }
 
 /* ---------- the screens ---------- */
-function scanFlow(){
-  sheet('Scan last year’s certificate',(sh,close)=>{
+const FIELD_NAMES=[['name','Name'],['company','Company'],['phone','Phone'],['email','Email'],['postcode','Postcode'],['address','Address']];
+function extrasFrom(s,words){
+  /* anything that looks like a phone, email or postcode that was not placed yet, offered so the user can put it where it belongs */
+  /* only the customer, landlord and property area: not the engineer's own column, not the appliance table */
+  const rows=groupRows(words),isH=t=>/^(property|landlord|customer|client|agent|tenant|installation|premises)/i.test(t.replace(/[^A-Za-z]/g,''));
+  const hr=rows.find(r=>r.words.some(w=>isH(w.t))&&r.words.every(w=>/^[A-Z\s\/&]+$/.test(w.t)));
+  let area=rows;
+  if(hr){const minX=Math.min(...hr.words.filter(w=>isH(w.t)).map(w=>w.x0))-6,end=rows.find(r=>r.cy>hr.cy&&/^appliance/i.test(r.words[0].t));
+    area=rows.filter(r=>r.cy>hr.cy&&(!end||r.cy<end.cy)).map(r=>({text:r.words.filter(w=>w.x0>=minX).map(w=>w.t).join(' ')}));}
+  const txt=area.map(r=>r.text).join('\n'),used=Object.values(s.customer).join(' ').replace(/\s/g,'').toLowerCase(),out=[];
+  const add=v=>{v=(v||'').trim();if(v&&!used.includes(v.replace(/\s/g,'').toLowerCase())&&!out.includes(v))out.push(v);};
+  for(const m of txt.matchAll(/\b(0\d{3,4}\s?\d{3}\s?\d{3,4}|07\d{3}\s?\d{6})\b/g))add(m[1]);
+  for(const m of txt.matchAll(/[\w.+-]+@[\w-]+\.[\w.-]+/g))add(m[0]);
+  for(const m of txt.matchAll(new RegExp(POSTCODE_RE.source,'gi')))add((m[1]+' '+m[2]).toUpperCase());
+  return out.slice(0,6);
+}
+function scanFlow(mode){
+  sheet('Import certificate',(sh,close)=>{
     const body=el('div',{class:'stack'});sh.append(body);
-    const mobile=isMobile()||(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
-    const cam=el('input',{type:'file',accept:'image/*',capture:'environment',hidden:''}),pick=el('input',{type:'file',accept:'image/*,application/pdf,.pdf',hidden:''});
-    const say=t=>{body.replaceChildren(el('p',{text:t}),el('p',{class:'muted',text:'Nothing is sent anywhere. It is read on this device.'}));};
+    const cam=el('input',{type:'file',accept:'image/*',capture:'environment',hidden:''}),pick=el('input',{type:'file',accept:'application/pdf,.pdf,image/*',hidden:''});
+    const hasCamera=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||(isMobile&&isMobile());
+    const say=t=>body.replaceChildren(el('div',{class:'card pad'},el('b',{text:t}),el('p',{class:'muted',text:'Nothing is sent anywhere. It is read on this device.'})));
+    const intro=()=>{
+      body.replaceChildren(
+        el('p',{class:'muted',text:'Bring in a previous certificate. The customer and appliances are read from it so you do not type them again. Readings, results, dates and signatures are never copied.'}),
+        el('div',{class:'fields two'},
+          el('div',{class:'card pad'},el('b',{text:'PDF on this device'}),el('p',{class:'muted',text:'A saved PDF or a picture. For a scanner, scan to a PDF with the scanner’s own program first, then choose it here.'}),btn('Choose a PDF','primary',()=>pick.click(),'file')),
+          hasCamera?el('div',{class:'card pad'},el('b',{text:'Camera'}),el('p',{class:'muted',text:'Take a flat, well lit photo of the whole certificate.'}),btn('Open the camera','primary',()=>cam.click(),'plus')):
+            el('div',{class:'card pad'},el('b',{text:'Photo of a certificate'}),el('p',{class:'muted',text:'Choose a picture you have already taken.'}),btn('Choose a picture','',()=>pick.click(),'file'))),
+        el('p',{class:'muted',text:'Printed or typed certificates only. Handwritten ones are not accepted because they leave too much room for mistakes. You check everything before anything is saved.'}),
+        el('div',{class:'bar end'},btn('Cancel','',close)),cam,pick);
+      if(mode==='pdf')pick.click();
+    };
     const start=async f=>{
       if(!f)return;
       try{
-        const read=await readDocument(f,say);const parsed=parseScan(read);
-        if(unreadable(parsed)){refuse(f,parsed);return;}
-        check(f,parsed);
-      }catch(e){console.error(e);body.replaceChildren(el('p',{text:'Could not read that file: '+e.message}),el('div',{class:'bar'},btn('Try again','primary',intro),btn('Cancel','',close)));}
+        const read=await readDocument(f,say),parsed=parseScan(read);
+        if(unreadable(parsed)){refuse();return;}
+        parsed.extras=extrasFrom(parsed,read.words);
+        stepForm(f,parsed);
+      }catch(e){console.error(e);body.replaceChildren(el('div',{class:'statenote void'},el('span',{text:'Could not read that file: '+e.message})),el('div',{class:'bar end'},btn('Try again','primary',intro),btn('Cancel','',close)));}
     };
     cam.onchange=e=>{start(e.target.files[0]);e.target.value='';};pick.onchange=e=>{start(e.target.files[0]);e.target.value='';};
-    const intro=()=>{
-      body.replaceChildren(el('p',{text:'Take a photo of last year’s certificate, or choose a PDF or picture of it. GazSafe reads the customer and appliances so you do not have to type them again.'}),
-        el('ul',{class:'pts'},el('li',{text:'Printed or typed certificates only. Handwritten ones cannot be read safely.'}),el('li',{text:'Readings, results, dates and signatures are never copied.'}),el('li',{text:'You check everything before anything is saved.'})),
-        el('div',{class:'bar'},mobile?btn('Take a photo','primary',()=>cam.click(),'plus'):null,btn(mobile?'Choose a picture or PDF':'Choose a PDF or picture file','primary',()=>pick.click(),'file'),btn('Cancel','',close)),cam,pick);
+    const refuse=()=>body.replaceChildren(
+      el('div',{class:'statenote void'},el('span',{text:'This looks handwritten or too unclear to read safely, so it has not been used.'})),
+      el('p',{class:'muted',text:'Handwritten certificates leave too much room for mistakes. Try a flatter, brighter picture, or start a new certificate and type the details in.'}),
+      el('div',{class:'bar end'},btn('Choose another','primary',intro),btn('Start a new certificate','',()=>{close();newCertificate({});}),btn('Cancel','',close)));
+
+    /* step 1 of 2: which form is this? */
+    const stepForm=(file,s)=>{
+      const st={form:s.form};
+      const draw=()=>{
+        const sel=el('select',{'aria-label':'Form'},...forms.map(f=>el('option',{value:f.file,text:f.name})));sel.value=st.form;sel.onchange=()=>st.form=sel.value;
+        body.replaceChildren(
+          el('p',{class:'muted',text:'Step 1 of 2'}),
+          el('div',{class:'statenote done'},el('span',{text:s.certNo?'Certificate number found: '+s.certNo:'No certificate number could be read'}),s.date?el('span',{text:'Dated '+fmtD(s.date)}):null),
+          el('p',{text:'What form are you importing?'}),
+          labelled('Form',sel),
+          el('p',{class:'muted',text:'I think this is the form above. Change it if that is wrong.'}),
+          el('div',{class:'bar end'},btn('Back','',intro),btn('Next','primary',()=>stepFound(file,s,st.form),'check'),btn('Cancel','',close)));
+      };draw();
     };
-    const refuse=(f,s)=>{
-      body.replaceChildren(el('p',{text:'This looks handwritten or too unclear to read safely, so I have not used it.'}),
-        el('p',{class:'muted',text:'Handwritten certificates leave too much room for mistakes. Retake the photo flat, in good light, or type the details in instead.'}),
-        el('div',{class:'bar'},btn('Try another picture','primary',intro),btn('Type it in instead','',()=>{close();newCertificate({});}),btn('Cancel','',close)),cam,pick);
-    };
-    const check=(file,s)=>{
-      const st={cust:{...s.customer},job:s.job?{...s.job}:null,apps:s.appliances.map(a=>({on:true,...a})),certNo:s.certNo,date:s.date,form:s.form,useId:null};
+
+    /* step 2 of 2: what was found, in the boxes it belongs in */
+    const stepFound=(file,s,form)=>{
+      const st={cust:{...s.customer},job:s.job?{...s.job}:null,apps:s.appliances.map(a=>({on:true,...a})),certNo:s.certNo,date:s.date,form,useId:null,extras:[...(s.extras||[])]};
       const cands=matchCustomers(st.cust);st.useId=cands.length?cands[0].id:null;
       const draw=()=>{
-        body.replaceChildren();
-        body.append(el('p',{text:'This is what was found. Check it, fix anything that is wrong, untick anything you do not want.'}));
-        const inp=(label,get,set,type)=>{const i=el('input',{type:type||'text','aria-label':label,value:get()||'',autocomplete:'off'});i.oninput=()=>set(i.value);return el('label',{class:'field'},el('span',{text:label}),i);};
-        body.append(el('h4',{text:'Customer'}));
-        if(cands.length)body.append(el('div',{class:'statenote done'},el('span',{text:st.useId?'This matches an existing customer: '+(customers.find(c=>c.id===st.useId)||{}).name+'.':'A new customer will be created.'}),
-          btn(st.useId?'Make a new customer instead':'Use '+cands[0].name,'small',()=>{st.useId=st.useId?null:cands[0].id;draw();})));
-        else body.append(el('p',{class:'muted',text:'No existing customer matches, so a new one will be created.'}));
-        [['Name','name'],['Company','company'],['Phone','phone'],['Email','email'],['Postcode','postcode']].forEach(([l,k])=>body.append(inp(l,()=>st.cust[k],v=>st.cust[k]=v)));
-        const ad=el('textarea',{'aria-label':'Address',rows:'3'});ad.value=st.cust.address||'';ad.oninput=()=>st.cust.address=ad.value;body.append(el('label',{class:'field'},el('span',{text:'Address'}),ad));
-        body.append(el('h4',{text:'Appliances ('+st.apps.filter(a=>a.on).length+')'}));
-        if(!st.apps.length)body.append(el('p',{class:'muted',text:'No appliances were found. You can add them below, or fill them in on the new certificate.'}));
+        const top=body.scrollTop;body.replaceChildren();
+        const inp=(label,get,set,type)=>{const i=el('input',{type:type||'text','aria-label':label,autocomplete:'off'});i.value=get()||'';i.oninput=()=>set(i.value);return labelled(label,i);};
+        body.append(el('p',{class:'muted',text:'Step 2 of 2 · This is what was found. Check each box and fix anything that is wrong.'}));
+        /* customer */
+        const cs=el('div',{class:'card pad'},el('h4',{text:'Customer'}));
+        if(cands.length)cs.append(el('div',{class:'statenote done'},el('span',{text:st.useId?'Matches your customer '+(customers.find(c=>c.id===st.useId)||{}).name+'. Details will be added only where blank.':'A new customer will be created.'}),
+          btn(st.useId?'Create a new customer instead':'Use '+cands[0].name,'small',()=>{st.useId=st.useId?null:cands[0].id;draw();})));
+        else cs.append(el('p',{class:'muted',text:'No existing customer matches, so a new one will be created.'}));
+        const g=el('div',{class:'fields two'});
+        [['Name','name'],['Company','company'],['Phone','phone'],['Email','email'],['Postcode','postcode']].forEach(([l,k])=>g.append(inp(l,()=>st.cust[k],v=>st.cust[k]=v)));
+        const ad=el('textarea',{'aria-label':'Address',rows:'3'});ad.value=st.cust.address||'';ad.oninput=()=>st.cust.address=ad.value;
+        g.append(labelled('Address',ad));cs.append(g);
+        if(st.extras.length){
+          const ex=el('div',{class:'stack'},el('p',{class:'muted',text:'Also found. Choose where each belongs, or leave it out.'}));
+          st.extras.forEach((v,i)=>{
+            const dd=el('select',{'aria-label':'Where does '+v+' go'},el('option',{value:'',text:'Choose where it goes…'}),...FIELD_NAMES.map(([k,l])=>el('option',{value:k,text:l})),el('option',{value:'skip',text:'Leave it out'}));
+            dd.onchange=()=>{if(!dd.value)return;if(dd.value!=='skip'){const k=dd.value;st.cust[k]=k==='address'&&st.cust[k]?st.cust[k]+'\n'+v:v;}st.extras.splice(i,1);draw();};
+            ex.append(el('div',{class:'bar'},el('b',{text:v}),dd));
+          });
+          cs.append(ex);
+        }
+        body.append(cs);
+        /* appliances */
+        const as=el('div',{class:'card pad'},el('h4',{text:'Appliances ('+st.apps.filter(a=>a.on).length+' to bring across)'}));
+        if(!st.apps.length)as.append(el('p',{class:'muted',text:'No appliances were found. Add them here, or fill them in on the new certificate.'}));
         st.apps.forEach((a,i)=>{
           const cb=el('input',{type:'checkbox','aria-label':'Use appliance '+(i+1)});cb.checked=a.on;cb.onchange=()=>{a.on=cb.checked;draw();};
-          body.append(el('div',{class:'card pad'},el('label',{class:'check'},cb,' Appliance '+(i+1)),
-            (()=>{const bad=[];if(a.type&&!Object.keys(TYPE_WORDS).some(k=>a.type.toLowerCase().includes(k)))bad.push('type');if(a.make&&!MAKES.some(m=>a.make.toLowerCase().includes(m.toLowerCase())))bad.push('make');if(!a.location)bad.push('location');return bad.length?el('p',{class:'statenote',text:'Please check the '+bad.join(', ')+' against the certificate.'}):null;})(),
-            ...[['Location','location'],['Type','type'],['Make','make'],['Model','model'],['Flue (RS, OF, FL)','flue_type']].map(([l,k])=>inp(l,()=>a[k],v=>a[k]=v))));
+          const bad=[];if(a.type&&!Object.keys(TYPE_WORDS).some(k=>a.type.toLowerCase().includes(k)))bad.push('type');if(a.make&&!MAKES.some(m=>a.make.toLowerCase().includes(m.toLowerCase())))bad.push('make');if(!a.location)bad.push('location');
+          const flue=el('select',{'aria-label':'Flue'},...[['','Flue'],['RS','RS (room sealed)'],['OF','OF (open flue)'],['FL','FL (flueless)']].map(([v,t])=>el('option',{value:v,text:t})));flue.value=a.flue_type||'';flue.onchange=()=>a.flue_type=flue.value;
+          const row=el('div',{class:'scanapp'},inp('Location',()=>a.location,v=>a.location=v),inp('Type',()=>a.type,v=>a.type=v),inp('Make',()=>a.make,v=>a.make=v),inp('Model',()=>a.model,v=>a.model=v),labelled('Flue',flue));
+          if(!a.on)row.classList.add('off');
+          as.append(el('div',{class:'scanrow'},el('label',{class:'bar tight'},cb,el('b',{text:'Appliance '+(i+1)})),bad.length&&a.on?el('small',{class:'warn',text:'Check the '+bad.join(', ')+' against the certificate'}):null,row));
         });
-        body.append(el('div',{class:'bar'},btn('Add an appliance','',()=>{st.apps.push({on:true,location:'',type:'',make:'',model:'',flue_type:''});draw();},'plus')));
-        body.append(el('h4',{text:'The old certificate'}),inp('Certificate number',()=>st.certNo,v=>st.certNo=v),inp('Date on the certificate',()=>st.date,v=>st.date=v,'date'));
-        const sel=el('select',{'aria-label':'Form'},...forms.filter(f=>!f.rev||true).map(f=>el('option',{value:f.file,text:f.name,...(f.file===st.form?{selected:''}:{})})));sel.onchange=()=>st.form=sel.value;
-        body.append(el('label',{class:'field'},el('span',{text:'Type of form'}),sel));
-        if(!st.certNo)body.append(el('p',{class:'muted',text:'No certificate number was found. Type it in above, or leave it blank.'}));
-        body.append(el('p',{class:'muted',text:'The scan is saved on the customer as “form - customer - certificate number”. Readings, results and signatures are not copied.'}),
-          el('div',{class:'bar'},btn('Save and start a new certificate','primary',()=>save(true),'check'),btn('Save only','',()=>save(false)),btn('Cancel','',close)));
+        as.append(el('div',{class:'bar'},btn('Add an appliance','',()=>{st.apps.push({on:true,location:'',type:'',make:'',model:'',flue_type:''});draw();},'plus')));
+        body.append(as);
+        /* the old certificate */
+        const old=el('div',{class:'card pad'},el('h4',{text:'The certificate you are importing'}),el('div',{class:'fields two'},inp('Certificate number',()=>st.certNo,v=>st.certNo=v),inp('Date on the certificate',()=>st.date,v=>st.date=v,'date')),
+          el('p',{class:'muted',text:'Saved on the customer as “form - customer - certificate number”. Readings, results, dates and signatures are not copied to the new certificate.'}));
+        body.append(old);
+        body.append(el('div',{class:'bar end'},btn('Back','',()=>stepForm(file,s)),btn('Save only','',()=>save(false)),btn('Save and start a new certificate','primary',()=>save(true),'check'),btn('Cancel','',close)));
       };
       const save=async openNew=>{
         if(!st.cust.name.trim()){toast('Type the customer’s name first',true);return;}
-        try{const id=await saveScan(file,st,openNew);close();if(openNew&&id)go('cert/'+id);else{toast('Scan saved on the customer');render();}}catch(e){console.error(e);toast('Could not save: '+e.message,true);}
+        try{const id=await saveScan(file,st,openNew);close();if(openNew&&id)go('cert/'+id);else{toast('Saved on the customer');render();}}catch(e){console.error(e);toast('Could not save: '+e.message,true);}
       };
       draw();
     };
@@ -293,10 +348,10 @@ async function saveScan(file,st,openNew){
 function customerScansSection(c){
   const mine=photoCache.filter(p=>p.kind==='scan'&&p.cust===c.id).sort((a,b)=>(b.certDate||'').localeCompare(a.certDate||''));
   const sec=el('div',{class:'stack'},el('h3',{text:'Previous records'+(mine.length?' ('+mine.length+')':'')}));
-  if(!mine.length){sec.append(el('p',{class:'muted',text:'Scanned paper certificates appear here.'}));}
+  if(!mine.length){sec.append(el('p',{class:'muted',text:'Imported certificates appear here.'}));}
   mine.forEach(p=>sec.append(el('div',{class:'card pad'},el('b',{text:p.title}),el('p',{class:'muted',text:(p.certDate?'Certificate dated '+fmtD(p.certDate):'No date read')+' · '+fmtKB(p.size)}),
     el('div',{class:'bar'},btn('Open','',()=>{const u=URL.createObjectURL(p.blob);const a=el('a',{href:u,target:'_blank',rel:'noopener'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);},'file'),
       btn('Delete','danger',async()=>{if(!await confirmX('Delete this scan? This cannot be undone.','Delete',true))return;await del('photos',p.id);await loadPhotos();render();},'trash')))));
-  sec.append(el('div',{class:'bar'},btn('Scan a paper certificate','',scanFlow,'file')));
+  sec.append(el('div',{class:'bar'},btn('Import certificate','',()=>scanFlow(),'file')));
   return sec;
 }
