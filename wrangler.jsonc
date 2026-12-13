@@ -1,0 +1,7 @@
+// Ready for Cloudflare. Nothing is published from this until the repository is connected.
+{
+  "name": "gazsafe-pc",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "routes": [{ "pattern": "gazsafe.dansailab.org", "custom_domain": true }]
+}
