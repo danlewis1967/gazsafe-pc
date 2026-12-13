@@ -1,6 +1,8 @@
 /* Keeps a copy of the app on this computer so it works with no internet. Only the app and blank forms - never your data. */
 importScripts('version.js');
 const CACHE='gazsafe-pc-'+self.APP_VERSION;
+/* Cloudflare redirects /index.html to /. A browser will not show a saved copy that came via a redirect, so make a plain one. */
+const plain=r=>r&&r.redirected?new Response(r.body,{status:r.status,statusText:r.statusText,headers:r.headers}):r;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const list=await(await fetch('files.json',{cache:'reload'})).json();
   const c=await caches.open(CACHE);
@@ -18,7 +20,7 @@ self.addEventListener('fetch',e=>{
   e.respondWith((async()=>{
     const c=await caches.open(CACHE);
     const hit=await c.match(e.request,{ignoreSearch:true})||(e.request.mode==='navigate'?await c.match('index.html'):null);
-    if(hit)return hit;
+    if(hit)return plain(hit);
     const r=await fetch(e.request);
     return r;
   })());
