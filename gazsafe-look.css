@@ -1,0 +1,20 @@
+/* GazSafe PC, Designed by Claude look. Colours, type and shapes only.
+   The printed-form overlay (.fpage / .pf) is deliberately left exactly as it was so every box still lines up on the PDF. */
+html[data-look=claude]{--navy:#1F1B18;--ink:#1F1B18;--muted:#5E5750;--line:#DDD5CB;--edge:#8C8379;--bg:#F6F2EC;--blue:#1D5FA8;--red:#B3261E;--dbc-card:#fff;--dbc-ink:#1F1B18;--dbc-bg:#F6F2EC;--dbc-line:#DDD5CB;--dbc-mut:#5E5750;--dbc-link:#164B87;--dbc-red:#1D5FA8;--dbc-focus:#1F5FBF;color-scheme:light}
+html[data-look=claude] body{font-family:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,sans-serif;font-size:15px}
+html[data-look=claude]:not(.mobile) #side{border-right:4px solid var(--blue)}
+html[data-look=claude] #side a{color:#EDE6DC;border-radius:10px}
+html[data-look=claude] #side a:hover{background:#3A332C}
+html[data-look=claude] #side a.on{background:#F6F2EC;color:var(--ink)}
+html[data-look=claude] #side .ver,html[data-look=claude] #side .coeng{color:#CFC6BA}
+html[data-look=claude] #side .ver::after{content:"\2726  Designed by Claude";display:block;margin-top:8px;padding:5px 10px;border:2px solid #6b625a;border-radius:999px;font-weight:700;font-size:12px;color:#EDE6DC;text-align:center}
+html[data-look=claude] .btn{border-width:2px;border-radius:10px;min-height:40px}
+html[data-look=claude] .btn.small{min-height:34px}
+html[data-look=claude] .btn:hover{background:#EFE7DC}
+html[data-look=claude] .btn.primary:hover{background:#174C87}
+html[data-look=claude] .card{border-width:2px;border-radius:14px}
+html[data-look=claude] input:not(.pf):not([type=checkbox]):not([type=radio]),html[data-look=claude] select,html[data-look=claude] textarea:not(.pf){border-width:2px;border-radius:10px}
+html[data-look=claude] input:not(.pf):not([type=checkbox]):not([type=radio]),html[data-look=claude] select{height:40px}
+html[data-look=claude] .dbc-badge{display:none}
+html[data-look=claude] .dbc-foot{margin:14px auto 40px;max-width:900px}
+html[data-look=claude] .dbc-star{background:var(--blue)}
